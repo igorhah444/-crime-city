@@ -1,3 +1,4 @@
+import { assist, work, politics } from "./crew";
 import { grid, raceTick, payout, series, limits, lengths } from "./racing";
 import { chassis, part, weather, hour, parkBlock } from "./data";
 import { burst } from "./effects";
@@ -284,6 +285,7 @@ function finish() {
   result = { job: p.job, cash, xp, bonus, up: (p.xp % 100) + xp >= 100 };
   p.money += cash;
   p.wins++;
+  work();
   p.xp += 65 + z * 10;
   p.rep += 10 + z;
   p.control[z] = Math.min(
@@ -586,6 +588,8 @@ export function tick(dt: number) {
     if ((o.life -= dt) <= 0) sparks.splice(i, 1);
   }
   p.clock += dt;
+  if (Math.floor(p.clock / 90) !== Math.floor((p.clock - dt) / 90)) politics();
+  assist(dt, mobs, (m) => burst(m, "#5affca"));
   hit -= dt;
   delay -= dt;
   flash -= dt;

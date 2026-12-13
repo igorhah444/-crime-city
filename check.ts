@@ -72,3 +72,14 @@ for (let z = 0; z < 12; z++) {
   check(p.medals === 1 && p.records[7 * z + 1] > 0, "race prize");
 }
 console.log("Migration, catalogues and 12 circuit routes passed");
+import { work, recruit, assist } from "./crew";
+Object.assign(p, fresh(), { money: 1000, team: "QA" });
+recruit(0);
+p.tasks[0] = 1;
+work();
+check(p.money === 680 && p.loyal[0] === 39, "crew");
+p.escort = 0;
+p.clock = 1.34;
+const foe = { x: p.x, y: p.y, hp: 50 };
+assist(0.02, [foe], () => {});
+check(foe.hp < 50, "companion");

@@ -1,3 +1,6 @@
+import { CrewPage } from "./CrewPage";
+import { owner } from "./crew";
+import { profit, market } from "./data";
 import { series, lengths, limits, locked, payout } from "./racing";
 import { parts, part, classes, chassis, capacity, hour, weather } from "./data";
 import { preview } from "./draw";
@@ -265,6 +268,7 @@ function MenuPage() {
             <X />
           </button>
         </header>
+        {m === "Команда" && <CrewPage />}
         {m === "Меню" && (
           <>
             <h1>
@@ -281,6 +285,7 @@ function MenuPage() {
                     : "Курьер"}
             </p>
             <nav>
+              <button onClick={() => open("Команда")}>♛ Команда</button>
               {titles.map((s, i) => {
                 const Icon = icons[i];
                 return (
@@ -366,7 +371,7 @@ function MenuPage() {
                   <small>
                     {i > unlocked()
                       ? "Ур. " + (i * 3 + 1)
-                      : gangs[i] + " " + p.control[i] + "%"}
+                      : owner(i) + " " + p.control[i] + "%"}
                   </small>
                 </button>
               ))}
@@ -492,6 +497,18 @@ function MenuPage() {
               cost={price(320 * (1 + p.tune))}
               fn={() => p.tune++}
             />
+            {p.car !== 0 && p.car !== 59 && p.car !== 24 && (
+              <Row
+                title={cars[p.car]}
+                info="Возврат к Comet"
+                action={"Продать $" + Math.floor(carCost(p.car) * 0.5)}
+                fn={() => {
+                  p.money += Math.floor(carCost(p.car) * 0.5);
+                  p.cars = p.cars.filter((i) => i !== p.car);
+                  equipCar(0);
+                }}
+              />
+            )}
             {cars.map((s, i) => {
               const own = p.cars.includes(i),
                 lock =
@@ -609,7 +626,10 @@ function MenuPage() {
         )}
         {m === "Бизнес" && (
           <>
-            <p>Доход ${income()} / мин • до 4 часов вне игры</p>
+            <p>
+              Рынок {Math.round(market() * 100)}% • Доход ${income()} / мин • до
+              4 часов вне игры
+            </p>
             {p.props.includes(4) && (
               <Row
                 title={"Товар на складе • " + p.goods}
@@ -627,7 +647,7 @@ function MenuPage() {
                 title={s}
                 info={
                   "$" +
-                  (10 + i * 6) +
+                  profit(i) +
                   "/мин " +
                   ([
                     "",
@@ -639,10 +659,20 @@ function MenuPage() {
                     "Все авто",
                   ][i] || "")
                 }
-                action={p.props.includes(i) ? "Ваше" : ""}
-                locked={p.props.includes(i)}
-                cost={price(650 + i * i * 190)}
-                fn={() => p.props.push(i)}
+                action={
+                  p.props.includes(i)
+                    ? p.invest[i] === 4
+                      ? "Макс."
+                      : "↑ " + (p.invest[i] + 1) + " • $" + price((i + 1) * 200)
+                    : ""
+                }
+                locked={p.invest[i] >= 4}
+                cost={price(
+                  p.props.includes(i) ? (i + 1) * 200 : 650 + i * i * 190,
+                )}
+                fn={() =>
+                  p.props.includes(i) ? p.invest[i]++ : p.props.push(i)
+                }
               />
             ))}
           </>

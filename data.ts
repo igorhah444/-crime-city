@@ -105,6 +105,11 @@ export const properties =
   "Гараж|Квартира|Мастерская|Магазин|Склад|Клуб|Автосалон|Офис|Подполье|Отель|Супермаркет|Верфь|Казино|Банк|Башня".split(
     "|",
   );
+properties.push(
+  ..."Кафе|Прачечная|Галерея|Пиццерия|Бар|Радио|Сервис|Стадион|Аптека|Ломбард|Кинотеатр|Барбершоп|Курорт|Причал|Студия|Шоурум|Неон-бар|Сеть такси|Пекарня|Трасса|Лаунж|Терминал|Небоскрёб|Фонд|Остров".split(
+    "|",
+  ),
+);
 export const perks =
   "Урон|Разгон|Бег|Здоровье|Дальность захвата|Перезарядка|Скрытность|Авторитет|Доход|Скидка|Угон".split(
     "|",
@@ -116,8 +121,23 @@ export const district = (x: number, y: number) =>
   Math.floor(x / 1440) + 3 * Math.floor(y / 1440);
 export type Point = { x: number; y: number };
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+function guildArray() {
+  return Array(8).fill(0) as number[];
+}
 export const fresh = () => ({
   schema: 2,
+  team: "",
+  emblem: 0,
+  hue: 0,
+  home: 0,
+  escort: -1,
+  news: "Открыт чемпионат районов",
+  members: guildArray(),
+  gear: guildArray(),
+  loyal: guildArray(),
+  tasks: guildArray(),
+  owners: gangs.map((g) => gangs.indexOf(g)),
+  invest: properties.map(() => 0),
   race: -1,
   raceTime: 0,
   slide: 0,
@@ -320,7 +340,7 @@ export const level = () => Math.min(100, 1 + Math.floor(p.xp / 100)),
   unlocked = () => Math.min(11, Math.floor((level() - 1) / 3));
 export const income = () =>
   Math.round(
-    (p.props.reduce((a, b) => a + 10 + 6 * b, 0) +
+    (p.props.reduce((a, b) => a + profit(b), 0) +
       p.control.filter((v) => v >= 100).length * 100) *
       (1 + p.skills[8] * 0.25),
   );
@@ -360,4 +380,11 @@ export const hour = () => Math.floor((21 + p.clock / 20) % 24);
 export const weather = () => [0, 1, 0, 2, 1, 0][Math.floor(p.clock / 55) % 6];
 export function parkBlock(i: number, j: number) {
   return (i % 3 === 2 && j % 3 === 1) || (j >= 6 && i % 3 === 0 && j % 3 === 0);
+}
+
+export const market = () => [1, 1.3, 1, 0.85][Math.floor(p.clock / 90) % 4];
+export function profit(i: number) {
+  return Math.round(
+    (10 + 6 * i) * (1 + 0.45 * p.invest[i]) * market() - p.invest[i] * 2,
+  );
 }

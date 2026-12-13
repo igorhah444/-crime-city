@@ -1,3 +1,4 @@
+import { partner, banner } from "./crew";
 import { rivals } from "./racing";
 import { chassis, part, weather, hour, parkBlock } from "./data";
 import { particles } from "./effects";
@@ -442,6 +443,12 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
     R(-55, -3, 110, 6, "#111827ca");
     R(-3, -55, 6, 110, "#111827ca");
     c.restore();
+  }
+  if (p.escort >= 0) {
+    man(partner.x, partner.y, colors[p.hue], p.a);
+    c.fillStyle = colors[p.hue];
+    c.font = "bold 19px sans-serif";
+    c.fillText(banner(), partner.x - 7, partner.y - 19);
   }
   const t = p.target;
   if ([1, 7, 10, 3].includes(g.kind()) && !(g.kind() === 3 && p.step))

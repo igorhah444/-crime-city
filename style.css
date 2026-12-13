@@ -756,3 +756,18 @@ output {
   background: #ffca3a;
   color: #16152c;
 }
+.team {
+  font: inherit;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  user-select: text;
+}
+section nav {
+  margin-top: 8px;
+}
+section nav button {
+  font-size: 12px;
+}
