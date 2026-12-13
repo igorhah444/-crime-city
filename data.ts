@@ -5,8 +5,27 @@ export const zones = [
   "Мидтаун",
   "Сансет",
   "Голд-Хилл",
+  "Старый город",
+  "Заводы",
+  "Сити",
+  "Неон-стрит",
+  "Аэропорт",
+  "Пустошь",
 ];
-export const gangs = ["Кобры", "Синдикат", "Лотос", "Тени", "Акулы", "Корона"];
+export const gangs = [
+  "Кобры",
+  "Синдикат",
+  "Лотос",
+  "Тени",
+  "Акулы",
+  "Корона",
+  "Вороны",
+  "Искра",
+  "Синдикат",
+  "Тени",
+  "Акулы",
+  "Вороны",
+];
 export const names =
   "Мия Рико Бруно Луна Макс Тони Ника Фокс Рэй Джей Сэм Кит Ирис Лео Зои Ден Руби Винс Эва Босс".split(
     " ",
@@ -41,6 +60,38 @@ export const cars =
   "Comet Pico Sprint Bison Arrow Drift Lynx Titan Flash Cobra Pulse Rally Inferno Storm Viper Atlas Phantom Bullet Nova Rhino Mirage Jet Diablo Baron Eclipse".split(
     " ",
   );
+cars.push(
+  ..."Vega Nimbus Fang Condor Quartz Rook Nova-X Jade Flint Racer Coast Comet-GT Nebula Crux Baylander Toro Vulcan Raptor Opal Ark Mantis Taxi-77 Zeus Vortex Solar Moka Boxer Breeze Cobra-R King Bolt Pearl Sting Hurricane Apex".split(
+    " ",
+  ),
+);
+export const classes = [
+  "Компакт",
+  "Мото",
+  "Спорт",
+  "Внедорожник",
+  "Седан",
+  "Суперкар",
+  "Фургон",
+  "Грузовик",
+  "Ретро",
+  "Коллекция",
+];
+export const chassis = (i: number) => (i < 25 ? i % 4 : i % 10);
+export const parts = [
+  "Мотор",
+  "Турбо",
+  "Передачи",
+  "Тормоза",
+  "Подвеска",
+  "Шины",
+  "Нитро",
+  "Защита",
+  "Диски",
+  "Тонировка",
+  "Неон",
+  "Обвес",
+];
 export const guns =
   "Искра Блиц Гром Рой Пульсар Луч Шторм Факел Колибри Буря Вулкан Скат Молния Оса Орбита Тайфун Кварц Лазер Разряд Зенит".split(
     " ",
@@ -62,6 +113,9 @@ export type Point = { x: number; y: number };
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const fresh = () => ({
   schema: 2,
+  clock: 0,
+  tank: 100,
+  upgrades: Array(60 * parts.length).fill(0) as number[],
   quality: 2,
   shake: 40,
   lefty: false,
@@ -118,6 +172,29 @@ export function parse(raw: string) {
   const v = JSON.parse(raw),
     base = fresh();
   if (v.clean === undefined) v.clean = false;
+  if (v.schema == null || v.schema === 2) {
+    for (const k of ["respect", "control"])
+      if (v[k]?.length === 6) v[k].push(0, 0, 0, 0, 0, 0);
+    for (const k of Object.keys(base) as (keyof typeof base)[])
+      if (
+        ![
+          "money",
+          "xp",
+          "story",
+          "cars",
+          "guns",
+          "skills",
+          "control",
+          "respect",
+          "job",
+          "x",
+          "y",
+          "time",
+          "props",
+        ].includes(k)
+      )
+        v[k] ??= base[k];
+  }
   if (v.schema == null) {
     for (const k of [
       "schema",
@@ -166,7 +243,7 @@ export function parse(raw: string) {
         p.x >= 0 &&
         p.x < 4320 &&
         p.y >= 0 &&
-        p.y < 2880,
+        p.y < 5760,
     ) ||
     !cars[v.car] ||
     !guns[v.gun] ||
@@ -223,15 +300,16 @@ export function save() {
     return false;
   }
 }
-export const level = () => 1 + Math.floor(p.xp / 100),
-  unlocked = () => Math.min(5, Math.floor((level() - 1) / 3));
+export const level = () => Math.min(100, 1 + Math.floor(p.xp / 100)),
+  unlocked = () => Math.min(11, Math.floor((level() - 1) / 3));
 export const income = () =>
   Math.round(
     (p.props.reduce((a, b) => a + 10 + 6 * b, 0) +
       p.control.filter((v) => v >= 100).length * 100) *
       (1 + p.skills[8] * 0.25),
   );
-export const capacity = () => [3, 1, 2, 6][p.car % 4];
+export const capacity = (i = p.car) =>
+  [3, 1, 2, 6, 4, 2, 8, 12, 4, 3][chassis(i)];
 export const reward = (job = p.job, z = p.zone) =>
   Math.round(
     (420 + z * 260 + job * 22 + capacity() * 25) *
@@ -254,4 +332,16 @@ export function equipGun(i: number) {
   p.gun = i;
 }
 export const topSpeed = (i = p.car) =>
-  300 + i * 6 + p.tune * 18 + [0, 35, 60, -20][i % 4];
+  300 +
+  i * 5 +
+  Math.min(i, 24) +
+  p.tune * 18 +
+  [0, 35, 60, -20, 10, 110, -32, -86, 5, 85][chassis(i)] +
+  part(0, i) * 24 +
+  part(1, i) * 12;
+export const part = (n: number, i = p.car) => p.upgrades[i * parts.length + n];
+export const hour = () => Math.floor((21 + p.clock / 20) % 24);
+export const weather = () => [0, 1, 0, 2, 1, 0][Math.floor(p.clock / 55) % 6];
+export function parkBlock(i: number, j: number) {
+  return (i % 3 === 2 && j % 3 === 1) || (j >= 6 && i % 3 === 0 && j % 3 === 0);
+}

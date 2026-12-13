@@ -1,3 +1,5 @@
+import { parts, part, classes, chassis, capacity, hour, weather } from "./data";
+import { preview } from "./draw";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -336,12 +338,12 @@ function MenuPage() {
                   </small>
                 </button>
               ))}
-              <i style={{ left: p.x / 43.2 + "%", top: p.y / 28.8 + "%" }}>●</i>
+              <i style={{ left: p.x / 43.2 + "%", top: p.y / 57.6 + "%" }}>●</i>
               {p.job >= 0 && g.kind() !== 4 && (
                 <i
                   style={{
                     left: p.target.x / 43.2 + "%",
-                    top: p.target.y / 28.8 + "%",
+                    top: p.target.y / 57.6 + "%",
                     color: "gold",
                   }}
                 >
@@ -394,8 +396,41 @@ function MenuPage() {
             })}
           </>
         )}
+        {m === "Тюнинг" && (
+          <>
+            <canvas
+              width={560}
+              height={170}
+              style={{ width: "100%" }}
+              ref={(el) => preview(el)}
+            />
+            <p>
+              {cars[p.car]} • {Math.round(topSpeed() * 0.4)} км/ч
+            </p>
+            <Row
+              title="Цвет кузова"
+              action="Сменить"
+              fn={() => (p.paint = (p.paint + 1) % 5)}
+            />
+            {parts.map((n, i) => (
+              <Row
+                key={n}
+                title={n + " " + part(i) + "/3"}
+                locked={part(i) >= 3}
+                cost={price((part(i) + 1) * 290)}
+                fn={() => p.upgrades[p.car * parts.length + i]++}
+              />
+            ))}
+          </>
+        )}
         {m === "Гараж" && (
           <>
+            <Row
+              title="Мастерская"
+              info={cars[p.car]}
+              action="Тюнинг"
+              fn={() => open("Тюнинг")}
+            />
             <Row
               title={cars[p.car] + " • " + Math.ceil(p.fuel) + "%"}
               locked={p.job === 29 && p.fuel > 0}
@@ -438,12 +473,12 @@ function MenuPage() {
                   icon={<CarFront color={colors[i % 5]} />}
                   title={s}
                   info={
-                    ["Компакт", "Мото", "Спорт", "Внедорожник"][i % 4] +
+                    classes[chassis(i)] +
                     " • " +
                     Math.round(topSpeed(i) * 0.4) +
                     " км/ч" +
                     " • груз " +
-                    [3, 1, 2, 6][i % 4]
+                    capacity(i)
                   }
                   locked={lock || p.car === i}
                   action={
@@ -734,7 +769,9 @@ function App() {
       </button>
       <button className="map" onClick={() => open("Карта")}>
         <canvas width="240" height="240" id="mini" />
-        <b>N</b>
+        <b>
+          {hour()}ч {["☾", "☂", "≋"][weather()]}
+        </b>
         <small>{zones[district(p.x, p.y)]}</small>
       </button>
       <div
@@ -772,6 +809,30 @@ function App() {
         className={"actions " + (p.lefty ? "lefty" : "")}
         style={{ opacity: p.opacity / 100, scale: p.scale / 100 }}
       >
+        {p.drive &&
+          ["ShiftLeft", "KeyN"].map((key, i) => (
+            <button
+              key={key}
+              className={"pedal pedal" + i}
+              style={
+                i
+                  ? {
+                      background:
+                        "linear-gradient(90deg,#138db5 " +
+                        p.tank +
+                        "%,#15203d 0)",
+                    }
+                  : {}
+              }
+              onPointerDown={(e) => {
+                input.keys.add(key);
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onLostPointerCapture={() => input.keys.delete(key)}
+            >
+              {i ? "N₂O" : "DRIFT"}
+            </button>
+          ))}
         <button className="exit" onClick={g.car}>
           {p.drive ? <LogOut /> : <CarFront />}
         </button>

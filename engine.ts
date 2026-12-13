@@ -1,3 +1,4 @@
+import { chassis, part, weather, hour, parkBlock } from "./data";
 import { burst } from "./effects";
 import {
   p,
@@ -81,10 +82,10 @@ export const shots: {
   dmg: number;
   enemy: boolean;
 }[] = [];
-export const traffic = Array.from({ length: 220 }, (_, i) => ({
+export const traffic = Array.from({ length: 392 }, (_, i) => ({
   x: i % 2 ? 480 * (i % 9) + 25 : Math.random() * 4320,
-  y: i % 2 ? Math.random() * 2880 : 480 * (i % 6) + 25,
-  ped: i >= 80,
+  y: i % 2 ? Math.random() * 5760 : 480 * (Math.floor(i / 2) % 12) + 25,
+  ped: i >= 154,
   v: i % 2,
   sign: i % 4 < 2 ? 1 : -1,
   id: i,
@@ -169,10 +170,12 @@ export const goal = () =>
 export const timed = () =>
   [1, 5, 7, 9].includes(kind()) || [16, 22].includes(p.job);
 export function free(x: number, y: number) {
-  if (x < 12 || y < 12 || x > 4308 || y > 2868 || district(x, y) > unlocked())
+  if (x < 12 || y < 12 || x > 4308 || y > 5748 || district(x, y) > unlocked())
     return false;
   const a = Math.abs((x % 480) - 240),
     b = Math.abs((y % 480) - 240);
+  if (parkBlock(Math.floor(x / 480), Math.floor(y / 480)))
+    return a > 42 || b > 42;
   return a >= 138 || b >= 138 || a < 17;
 }
 function move(o: Point, x: number, y: number) {
@@ -213,15 +216,21 @@ export function next() {
 export function start(j: number, z: number, quick = false) {
   p.clean = true;
   speed = 0;
+  slip = 0;
   until = 0;
   clear();
   p.job = j;
   p.zone = z;
   p.step = 0;
   p.left =
-    52 + dist(p, { x: (z % 3) * 1440 + 720, y: z > 2 ? 2160 : 720 }) / 100;
+    52 +
+    dist(p, { x: (z % 3) * 1440 + 720, y: Math.floor(z / 3) * 1440 + 720 }) /
+      100;
   target(
-    dist(p, { x: (z % 3) * 1440 + 480, y: z > 2 ? 1920 : 480 }) < 250 ? 1 : 0,
+    dist(p, { x: (z % 3) * 1440 + 480, y: Math.floor(z / 3) * 1440 + 480 }) <
+      250
+      ? 1
+      : 0,
   );
   if (j === 1 && dist(p, { x: p.target.x + 480, y: p.target.y }) < 135) {
     p.target.x += 255;
@@ -320,7 +329,10 @@ function hurt(n: number) {
   if (p.drive) {
     p.fuel = Math.max(
       0,
-      p.fuel - (n * [0.85, 1.3, 1, 0.5][p.car % 4]) / (1 + p.tune * 0.12),
+      p.fuel -
+        (n *
+          [0.85, 1.3, 1, 0.5, 0.75, 0.9, 0.6, 0.4, 0.8, 0.65][chassis(p.car)]) /
+          (1 + p.tune * 0.12 + part(7) * 0.2),
     );
     if (!p.fuel) car();
   } else {
@@ -502,6 +514,11 @@ function mission(dt: number) {
     }
   }
 }
+export let boost = false,
+  slip = 0,
+  drift = 0;
+export const signal = (x: number, y: number) =>
+  (Math.floor(p.clock / 4) + Math.round(x / 480) + Math.round(y / 480)) % 2;
 export function tick(dt: number) {
   const minutes = Math.floor((Date.now() - p.time) / 60000);
   if (minutes > 0) {
@@ -516,6 +533,7 @@ export function tick(dt: number) {
     o.y -= dt * 48;
     if ((o.life -= dt) <= 0) sparks.splice(i, 1);
   }
+  p.clock += dt;
   hit -= dt;
   delay -= dt;
   flash -= dt;
@@ -528,23 +546,47 @@ export function tick(dt: number) {
     y = input.y + key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
   const l = Math.hypot(x, y),
     drive = p.drive;
+  const skid = drive && input.keys.has("ShiftLeft"),
+    type = chassis(p.car);
+  const grip =
+    [10, 14, 12, 8, 10, 11, 8, 6, 9, 13][type] +
+    part(4) +
+    part(5) * 0.8 -
+    (weather() === 1 ? 1.4 : 0);
+  boost = drive && !skid && l > 0.1 && input.keys.has("KeyN") && p.tank > 1;
+  p.tank = clamp(p.tank + dt * (boost ? -36 + part(6) * 5 : 8), 0, 100);
+  slip *= Math.exp(-dt * (skid ? 2 : grip));
   if (l > 0.1) {
     const diff = Math.atan2(y, x) - p.a;
+    if (skid && speed > 95)
+      slip = clamp(slip + Math.sin(diff) * dt * 6, -1.28, 1.28);
     p.a +=
       Math.atan2(Math.sin(diff), Math.cos(diff)) *
-      Math.min(1, dt * (drive ? 10 + (p.car % 3) * 2 : 40));
+      Math.min(1, dt * (drive ? (skid ? 17 : grip) : 40));
   }
   speed +=
     ((l > 0.1
-      ? (drive ? topSpeed() : 155 + p.skills[2] * 18) * Math.min(1, l)
+      ? (drive
+          ? topSpeed() * (boost ? 1.48 + part(1) * 0.04 : skid ? 0.64 : 1)
+          : 155 + p.skills[2] * 18) * Math.min(1, l)
       : 0) -
       speed) *
     Math.min(
       1,
-      dt * (l <= 0.1 ? 15 : drive ? 5 + p.skills[1] + (p.car % 4) : 22),
+      dt *
+        (l <= 0.1
+          ? 15 + part(3) * 2
+          : drive
+            ? 5 + p.skills[1] + (type % 4) + part(2) * 1.5
+            : 22),
     );
   const old = { x: p.x, y: p.y };
-  move(p, Math.cos(p.a) * speed * dt, Math.sin(p.a) * speed * dt);
+  if (drive && speed > 100 && (skid || Math.abs(slip) > 0.2)) {
+    burst(p, "tyre", 1, p.a);
+    if (Math.random() < dt * 14) burst(p, "smoke", 3);
+    if (Math.abs(slip) > 0.3) drift += dt * speed * Math.abs(slip);
+  }
+  move(p, Math.cos(p.a - slip) * speed * dt, Math.sin(p.a - slip) * speed * dt);
   p.miles += dist(old, p) / 10;
   if (speed > 175 && dist(old, p) < dt * 20 && drive) {
     speed = 0;
@@ -553,8 +595,15 @@ export function tick(dt: number) {
   }
   for (const a of traffic) {
     const k = a.v ? "y" : "x",
-      max = a.v ? 2880 : 4320;
-    a[k] = (a[k] + dt * (a.ped ? 33 : 108) * a.sign + max) % max;
+      max = a.v ? 5760 : 4320;
+    const offscreen = Math.abs(a.x - p.x) > 1150 || Math.abs(a.y - p.y) > 1050;
+    if (offscreen && Math.floor(p.clock * 60 + a.id) % 4 !== 0) continue;
+    const toLight = (Math.round(a[k] / 480) * 480 - a[k]) * a.sign;
+    if (!a.ped && toLight > 90 && toLight < 110 && signal(a.x, a.y) !== a.v)
+      continue;
+    const pace = a.ped ? (hour() < 6 ? 14 : 38) : 95 + (a.id % 39);
+    a[k] = (a[k] + dt * (offscreen ? 4 : 1) * pace * a.sign + max) % max;
+    if (offscreen) continue;
     if (!a.ped && drive && speed > 125 && dist(a, p) < (p.wins < 2 ? 24 : 35)) {
       hurt(7);
       speed = p.wins < 2 ? speed * 0.8 : 60;
@@ -721,7 +770,7 @@ export function tick(dt: number) {
         },
         () => (p.xp += 40),
       ][i]();
-      const bonus = event.z;
+      const bonus = event.z % 6;
       if (bonus === 0) p.ammo += 10;
       if (bonus === 1) p.goods = Math.min(20, p.goods + 2);
       if (bonus === 2) p.armor = Math.min(100, p.armor + 20);

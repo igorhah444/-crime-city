@@ -1,3 +1,4 @@
+import { chassis, part, weather, hour, parkBlock } from "./data";
 import { particles } from "./effects";
 import { p, colors, clamp, district, dist, type Point } from "./data";
 import * as g from "./engine";
@@ -48,7 +49,7 @@ function block(i: number, j: number) {
   c = canvas.getContext("2d")!;
   const z = district(i * 480, j * 480),
     base = ["#242743", "#1f3043", "#35243c", "#202842", "#30334d", "#31294d"][
-      z
+      z % 6
     ];
   R(0, 0, 480, 480, base);
   for (let k = 0; k < 1100; k++)
@@ -84,12 +85,35 @@ function block(i: number, j: number) {
     R(n, 96, 1, 288, "#383c58");
     R(96, n, 288, 1, "#383c58");
   }
+  if (parkBlock(i, j)) {
+    R(103, 103, 274, 274, "#135153");
+    for (let n = 0; n < 6; n++) {
+      R(112 + n * 44, 106, 17, 266, "#184957");
+      R(104, 112 + n * 44, 272, 4, "#236158");
+    }
+    R(219, 95, 42, 290, "#907c80");
+    R(95, 219, 290, 42, "#907c80");
+    for (const x of [136, 184, 295, 344])
+      for (const y of [145, 325]) palm(x, y);
+    for (const [r, col] of [
+      [43, "#655978"],
+      [37, "#aab0cb"],
+      [33, "#148bad"],
+      [22, "#60d7e9"],
+      [18, "#2471ae"],
+      [7, "#caffff"],
+    ] as const)
+      dot(240, 240, r, col);
+    glow(240, 240, 97, "#57fadb77");
+    c = old;
+    return canvas;
+  }
   const pink = i % 2 === 0,
     neon = (
       pink
         ? ["#ff388e", "#ff7841", "#ff3344", "#697aff", "#f84ade", "#ffd24a"]
         : ["#27f5fb", "#ffd44a", "#ffbd5e", "#39baff", "#56ff9e", "#f7a4ff"]
-    )[z];
+    )[z % 6];
   for (let s = 0; s < 2; s++) {
     const x = 116 + s * 142;
     R(x + 7, 125, 115, 248, "#101427");
@@ -124,11 +148,15 @@ function block(i: number, j: number) {
     for (let n = 0; n < 5; n++) R(126, 120 + n * 36, 75, 2, "#a5a6bf");
     vehicle(166, 173, 0, "#e5518a");
   }
-  const word = (
-    pink
+  const word =
+    ["", "", "", "", "", "", "VINYL", "STEEL", "TRUST", "NIGHT", "FLY", "VOID"][
+      z
+    ] ||
+    (pink
       ? ["MOTEL", "HOTEL", "CLUB", "BANK", "OASIS", "ROYAL"]
-      : ["DINER", "ARCADE", "RAMEN", "PLAZA", "DISCO", "VAULT"]
-  )[j % 2 ? 1 : z];
+      : ["DINER", "ARCADE", "RAMEN", "PLAZA", "DISCO", "VAULT"])[
+      j % 2 ? 1 : z % 6
+    ];
   R(158, 281, 164, 45, "#0c1027");
   c.shadowColor = neon;
   c.shadowBlur = 14;
@@ -186,6 +214,20 @@ function vehicle(
   c.save();
   c.translate(x, y);
   c.rotate(a);
+  if (hero) {
+    const type = chassis(p.car);
+    c.scale(
+      [0.96, 1, 1.14, 1.09, 1.06, 1.19, 1.26, 1.44, 1.1, 1.16][type],
+      1 + [0, 0, -0.04, 0.2, 0.04, 0.05, 0.16, 0.28, 0.1, 0.09][type],
+    );
+    if (part(10)) glow(0, 0, 85, colors[part(10) + 1] + "ba");
+    if (g.boost) {
+      for (const y of [-10, 10]) {
+        glow(-57, y, 35, "#00edffad");
+        R(-69, y, 34, 4, "#b3fbff");
+      }
+    }
+  }
   if (bike) {
     for (const x of [-27, 25]) {
       R(x - 13, -6, 26, 12, "#080c19");
@@ -203,8 +245,7 @@ function vehicle(
     c.restore();
     return;
   }
-  if (hero && p.car % 4 === 3) c.scale(1.09, 1.22);
-  if (hero && p.car % 4 === 2) c.scale(1.16, 0.96);
+
   if (hero) {
     glow(0, 0, 74, "#ffbf233a");
     const grad = c.createLinearGradient(30, 0, 170, 0);
@@ -251,6 +292,18 @@ function vehicle(
   if (hero && p.fuel < 70) {
     for (let i = 0; i < (100 - p.fuel) / 6; i++)
       R(20 + (i % 8), -9 + (i % 16), 3, 2, i % 2 ? "#362845" : "#a1695d");
+  }
+  if (hero) {
+    if (chassis(p.car) === 6 || chassis(p.car) === 7) {
+      R(-33, -15, 38, 30, col);
+      for (let n = 0; n < 5; n++) R(-31, -12 + n * 6, 33, 2, "#19233988");
+    }
+    if (part(9)) R(7, -12, 9, 24, "rgba(6,9,25," + part(9) * 0.26 + ")");
+    if (part(11)) R(-37, -22, 5, 44, colors[part(11)]);
+    for (const y of [-21, 18])
+      for (const x of [-27, 17])
+        R(x, y, 10, 3, part(8) ? colors[part(8)] : "#586688");
+    for (let n = 0; n < p.car % 6; n++) R(19 + n * 2, -6, 1, 12, "#20192d99");
   }
   if (hero && p.tune > 0) {
     R(-12, -5, 17, 4, "#191a32");
@@ -319,13 +372,21 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
     -cy + shake * (Math.random() - 0.5),
   );
   for (let i = 0; i < 9; i++)
-    for (let j = 0; j < 6; j++) {
+    for (let j = 0; j < 12; j++) {
       if (
         Math.abs(i * 480 + 240 - p.x) > w / s / 2 + 250 ||
         Math.abs(j * 480 + 240 - p.y) > (h / s) * 0.55 + 250
       )
         continue;
       c.drawImage(block(i, j), 480 * i, 480 * j);
+      for (const side of [0, 1]) {
+        const x = i * 480 + (side ? 78 : 13),
+          y = j * 480 + (side ? 12 : 78);
+        R(x - 6, y - 6, 12, 12, "#111528");
+        const led = g.signal(i * 480, j * 480) === side ? "#49ffab" : "#ff3851";
+        dot(x, y, 4, led);
+        if (p.quality) glow(x, y, 19, led + "78");
+      }
       if (district(i * 480, j * 480) > Math.floor(p.xp / 300))
         R(i * 480, j * 480, 480, 480, "#0b0925ad");
     }
@@ -338,13 +399,25 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
       continue;
     const x = a.x + (a.v ? (a.ped ? 70 : 0) : 0),
       y = a.y + (!a.v ? (a.ped ? 70 : 0) : 0);
-    if (a.ped) man(x, y, colors[a.id % 5]);
+    if (a.ped)
+      man(
+        x,
+        y,
+        colors[(a.id + district(x, y)) % 5],
+        (a.v ? 1.57 : 0) + (a.sign < 0 ? Math.PI : 0),
+      );
     else
       vehicle(
         x,
         y,
         (a.v ? 1.57 : 0) + (a.sign < 0 ? Math.PI : 0),
-        ["#df4672", "#599cf1", "#9192b3", "#916bcc"][a.id % 4],
+        a.id % 9 === 0
+          ? "#f5b432"
+          : a.id % 11 === 0
+            ? "#bfcaec"
+            : ["#df4672", "#599cf1", "#9192b3", "#916bcc"][
+                (a.id + district(x, y)) % 4
+              ],
       );
   }
   const t = p.target;
@@ -380,12 +453,30 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
     }
     c.restore();
   }
-  vehicle(car.x, car.y, p.a, colors[p.paint], p.drive, p.car % 4 === 1);
+  vehicle(car.x, car.y, p.a, colors[p.paint], p.drive, chassis(p.car) === 1);
   if (!p.drive) {
     man(p.x, p.y, "#f9cd43", p.a);
     dot(p.x, p.y - 21, 4, "#ffe543");
   }
   for (const b of g.shots) dot(b.x, b.y, 5, b.enemy ? "#ff4979" : "#fff79f");
+  c.save();
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const day = Math.max(0, Math.sin(((hour() - 6) * Math.PI) / 12));
+  if (day) {
+    c.globalCompositeOperation = "screen";
+    R(0, 0, w, h, "rgba(244,192,132," + day * 0.23 + ")");
+    c.globalCompositeOperation = "source-over";
+  }
+  if (weather() === 2) R(0, 0, w, h, "#b4d2ec40");
+  if (weather() === 1) {
+    R(0, 0, w, h, "#2564a328");
+    for (let n = 0; n < 55 * (1 + p.quality); n++) {
+      const y = (n * 1337 + p.clock * 640) % h,
+        x = (n * 137 - y * 0.26 + w) % w;
+      R(x, y, 1, 11, "#afebff72");
+    }
+  }
+  c.restore();
   particles(c, dt, false);
   if (g.muzzle > 0) glow(p.x, p.y, 95, "#ffd96677");
   function marker(o: Point, color: string, label: string) {
@@ -445,7 +536,7 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
   c.scale(0.21, 0.21);
   c.translate(-p.x, -p.y);
   for (let x = 0; x < 4320; x += 480)
-    for (let y = 0; y < 2880; y += 480) {
+    for (let y = 0; y < 5760; y += 480) {
       R(x + 65, y + 65, 350, 350, "#454565");
       R(x + 86, y + 86, 308, 308, "#30304e");
     }
@@ -469,4 +560,17 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
   c.lineTo(-20, 0);
   c.lineTo(-38, 40);
   c.fill();
+}
+
+export function preview(el: HTMLCanvasElement | null) {
+  if (!el) return;
+  const old = c;
+  c = el.getContext("2d")!;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  R(0, 0, 560, 170, "#17192e");
+  for (let n = 0; n < 560; n += 34) R(n, 0, 1, 170, "#32374b");
+  c.translate(280, 85);
+  c.scale(2.4, 2.4);
+  vehicle(0, 0, 0, colors[p.paint], true, chassis(p.car) === 1);
+  c = old;
 }

@@ -718,3 +718,35 @@ output {
 output {
   animation: show 0.18s ease-out;
 }
+.actions .pedal {
+  width: 63px;
+  height: 48px;
+  top: -62px;
+  left: 45px;
+  font-size: 13px;
+  border-radius: 20px;
+  border: 2px solid #c1e9ff85;
+}
+.actions .pedal1 {
+  left: 116px;
+}
+@media (max-width: 840px), (max-height: 560px) {
+  .actions .pedal {
+    left: 8px;
+    top: -54px;
+  }
+  .actions .pedal1 {
+    left: 80px;
+  }
+}
+@media (max-height: 500px) {
+  .actions .pedal {
+    left: -68px;
+    top: 10px;
+    width: 55px;
+  }
+  .actions .pedal1 {
+    left: -68px;
+    top: 63px;
+  }
+}
