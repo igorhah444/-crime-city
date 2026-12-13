@@ -1,3 +1,5 @@
+import { inside, walk } from "./rooms";
+import { storyJob, storyZone, sequel } from "./story";
 import { assist, work, politics } from "./crew";
 import { grid, raceTick, payout, series, limits, lengths } from "./racing";
 import { chassis, part, weather, hour, parkBlock } from "./data";
@@ -115,7 +117,13 @@ const kinds = [
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 2, 6, 4, 3, 0, 7, 8, 11, 0, 1, 8, 3, 4,
   5, 6, 7, 11, 9, 10, 11,
 ];
-export const kind = () => kinds[p.job] ?? -1;
+export function kind() {
+  if (p.job >= 32 && p.job < 62) {
+    if (p.route === 2 && p.phase === 1 && [42, 52].includes(p.job)) return 2;
+    return sequel[p.job - 32][p.phase === 0 ? 2 : 3];
+  }
+  return kinds[p.job] ?? -1;
+}
 export const rules = [
   "Два адреса",
   "Перехват на кольце",
@@ -151,28 +159,33 @@ export const rules = [
   "Захват и доставка",
 ];
 export const goal = () =>
-  p.job === 28 && p.step
-    ? "Сбросьте розыск"
-    : p.job === 31 && p.step
-      ? "Доставьте добычу"
-      : p.job < 0
-        ? "Выберите контракт"
-        : [
-            p.step ? "Доставьте посылку" : "Заберите посылку",
-            "Догоните машину",
-            "Победите банду",
-            p.step ? "Вернитесь в гараж" : "Выйдите и удерживайте E",
-            "Уйдите от полиции",
-            "Пройдите точки " + p.step + "/" + (3 + Math.floor(p.job / 10)),
-            "Защитите союзника",
-            "Перехватите груз",
-            "Зачистите склад",
-            "Гонка • точка " + (p.step + 1),
-            "Сопроводите авто",
-            "Заберите кассу",
-          ][kind()];
+  p.job === 62
+    ? "Найти тайник " + (p.step + 1) + "/" + (3 + (p.seed % 3))
+    : p.job === 28 && p.step
+      ? "Сбросьте розыск"
+      : p.job === 31 && p.step
+        ? "Доставьте добычу"
+        : p.job < 0
+          ? "Выберите контракт"
+          : [
+              p.step ? "Доставьте посылку" : "Заберите посылку",
+              "Догоните машину",
+              "Победите банду",
+              p.step ? "Вернитесь в гараж" : "Выйдите и удерживайте E",
+              "Уйдите от полиции",
+              "Пройдите точки " +
+                p.step +
+                "/" +
+                (3 + Math.floor(Math.min(p.job, 31) / 10)),
+              "Защитите союзника",
+              "Перехватите груз",
+              "Зачистите склад",
+              "Гонка • точка " + (p.step + 1),
+              "Сопроводите авто",
+              "Заберите кассу",
+            ][kind()];
 export const timed = () =>
-  [1, 5, 7, 9].includes(kind()) || [16, 22].includes(p.job);
+  p.job === 62 || [1, 5, 7, 9].includes(kind()) || [16, 22].includes(p.job);
 export function free(x: number, y: number) {
   if (x < 12 || y < 12 || x > 4308 || y > 5748 || district(x, y) > unlocked())
     return false;
@@ -207,8 +220,9 @@ function pop(o: Point, text: string) {
 }
 export let result = { job: 0, cash: 0, xp: 0, bonus: 0, up: false };
 export function next() {
-  const chapter = Math.min(5, Math.floor(p.story / 4));
-  if (p.story < 20 && chapter <= unlocked()) return { j: p.story, z: chapter };
+  const chapter = storyZone(p.story);
+  if (p.story < 50 && chapter <= unlocked())
+    return { j: storyJob(p.story), z: chapter };
   const z = district(p.x, p.y);
   const list = [5, 7, 2, 9, 3, 6, 8, 11, 10, 1, 0, 4];
   return {
@@ -225,6 +239,8 @@ export function start(j: number, z: number, quick = false) {
   slip = 0;
   until = 0;
   clear();
+  p.phase = 0;
+  p.room = -1;
   p.job = j;
   p.zone = z;
   p.step = 0;
@@ -251,8 +267,16 @@ export function start(j: number, z: number, quick = false) {
   if (p.side === gangs[0] && j >= 6) p.ammo += 25;
   if (p.side === gangs[1] && j >= 6) p.armor = Math.min(100, p.armor + 20);
   if ([17, 23].includes(j)) for (let i = 0; i < 4; i++) spawn();
+  if (j === 62) {
+    p.seed = 1 + Math.floor(Math.random() * 65535);
+    p.left = 45 + dist(p, p.target) / 120;
+    cacheTarget();
+  }
   if (j === 22) p.left = 45 + dist(p, p.target) / 200;
-  scene = j === p.story && j < 20 && (!quick || j === 5);
+  scene =
+    j === storyJob(p.story) &&
+    p.story < 50 &&
+    (!quick || [5, 42, 52].includes(j));
   menu(scene ? "Сюжет" : "");
 }
 export function enterRace(i: number, z: number) {
@@ -277,6 +301,17 @@ export function reload() {
   }
 }
 function finish() {
+  if (p.job >= 32 && p.job < 62 && !p.phase) {
+    clear();
+    p.phase = 1;
+    p.step = 0;
+    p.left = 60;
+    target(p.target.x % 1440 > 720 ? 0 : 1);
+    if (kind() === 4) p.heat = 5;
+    toast("2/2 • " + goal());
+    save();
+    return;
+  }
   const prize = p.race >= 0 ? payout(p.race, p.zone) : reward();
   const bonus = p.clean ? Math.round(prize * 0.2) : 0;
   const cash = prize + bonus,
@@ -294,8 +329,21 @@ function finish() {
   );
   p.respect[z] = Math.min(100, p.respect[z] + (p.side === gangs[z] ? 12 : 6));
   if (!p.done.includes(p.job)) p.done.push(p.job);
-  if (p.race < 0 && p.job === p.story) {
+  if (
+    p.story < 50 &&
+    p.race < 0 &&
+    p.job === storyJob(p.story) &&
+    (p.story < 20 || p.zone === storyZone(p.story))
+  ) {
     p.story++;
+    if (p.story === 50)
+      p.ending =
+        p.found.length >= 12
+          ? "Свободный город"
+          : p.route === 2
+            ? "Железная корона"
+            : "Союз районов";
+
     if (p.story === 20 && !p.cars.includes(24)) {
       p.cars.push(24);
       p.rep += 100;
@@ -405,6 +453,14 @@ function shoot(a: Point, b: Point, enemy = false) {
     enemy,
   });
 }
+function cacheTarget() {
+  const t = grid((p.seed + p.step) % 4);
+  const k = (p.seed >> (p.step * 2)) % 4;
+  p.target = {
+    x: t.x + (k < 2 ? (k ? 168 : -168) : 0),
+    y: t.y + (k >= 2 ? (k === 2 ? 168 : -168) : 0),
+  };
+}
 function mission(dt: number) {
   if (p.job < 0) return;
   if (p.race >= 0) {
@@ -425,6 +481,15 @@ function mission(dt: number) {
     near = d < (p.job === 0 && p.step ? 78 : 51),
     t = p.target;
   if (timed() && (p.left -= dt) <= 0) return fail();
+  if (p.job === 62) {
+    if (near) {
+      if (++p.step >= 3 + (p.seed % 3)) return finish();
+      if ((p.seed + p.step) % 3 === 0) spawn();
+      cacheTarget();
+      beep(920);
+    }
+    return;
+  }
   if (p.job === 28 && p.step) {
     if (!p.heat) finish();
     return;
@@ -492,7 +557,8 @@ function mission(dt: number) {
     return;
   }
   if ((k === 5 || k === 9) && near) {
-    if (++p.step >= (k === 5 ? 3 : 5) + Math.floor(p.job / 10)) return finish();
+    if (++p.step >= (k === 5 ? 3 : 5) + Math.floor(Math.min(p.job, 31) / 10))
+      return finish();
     target(
       [1, 3, 2, 0][
         (p.step + (t.x % 1440 === 960 && p.step === 1 ? 1 : 0) - 1) % 4
@@ -600,6 +666,18 @@ export function tick(dt: number) {
     +(input.keys.has(a) || input.keys.has(b));
   let x = input.x + key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft"),
     y = input.y + key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
+  if (inside()) {
+    walk(x, y, dt);
+    if (!p.found.includes(p.room) && Math.hypot(p.rx + 110, p.ry) < 27) {
+      p.found.push(p.room);
+      p.money += 180;
+      p.xp += 25;
+      toast("Улика • +$180 • +25 XP");
+      beep(820);
+      save();
+    }
+    return;
+  }
   const l = Math.hypot(x, y),
     drive = p.drive;
   const skid = drive && input.keys.has("ShiftLeft"),

@@ -771,3 +771,19 @@ section nav {
 section nav button {
   font-size: 12px;
 }
+.door {
+  top: 26%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 1;
+  background: #20d6ae;
+  color: #141735;
+  font-weight: 800;
+}
+aside {
+  z-index: 4;
+}
+output {
+  z-index: 6;
+}

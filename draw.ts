@@ -1,3 +1,4 @@
+import { inside, roomDraw, door } from "./rooms";
 import { partner, banner } from "./crew";
 import { rivals } from "./racing";
 import { chassis, part, weather, hour, parkBlock } from "./data";
@@ -367,6 +368,7 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
   c = canvas.getContext("2d")!;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   R(0, 0, w, h, "#101830");
+  if (inside()) return roomDraw(c, w, h, man);
   c.translate(w / 2, h * 0.54);
   c.scale(s, s);
   c.translate(
@@ -381,6 +383,17 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
       )
         continue;
       c.drawImage(block(i, j), 480 * i, 480 * j);
+      if (!parkBlock(i, j)) {
+        const d = door(i, j);
+        R(d.x - 19, d.y - 14, 38, 10, "#142b3a");
+        R(d.x - 15, d.y - 12, 30, 4, "#5ef2cd");
+        if (!p.drive) {
+          glow(d.x, d.y, 60, "#4affbb75");
+          c.font = "bold 22px system-ui";
+          c.fillStyle = "#82ffcf";
+          c.fillText("↑", d.x - 8, d.y + 15);
+        }
+      }
       for (const side of [0, 1]) {
         const x = i * 480 + (side ? 78 : 13),
           y = j * 480 + (side ? 12 : 78);

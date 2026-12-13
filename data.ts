@@ -1,3 +1,4 @@
+import { sequel } from "./story";
 export const zones = [
   "Саут-Бич",
   "Докленд",
@@ -56,6 +57,12 @@ export const jobs =
   "Первая доставка|По пятам|Стычка|Чужие ключи|Сбросить хвост|Ночной спринт|Телохранитель|Редкий груз|Штурм склада|Кольцевая гонка|Эскорт|Налёт на клуб|Захват улицы|Свидетель|Облава|Угон люкс|Экспресс|Золотой рейс|Месть|Смена власти|Такси|Фотофиниш|Зачистка порта|Бронированный заказ|Последний шанс|Дрифт-тур|Блокада|Контрабанда|Банк|Марафон|Кортеж|Джекпот".split(
     "|",
   );
+for (const [contact, title, , , line] of sequel) {
+  names.push(names[contact]);
+  lines.push(line);
+  jobs.push(title);
+}
+jobs.push("След на карте");
 export const cars =
   "Comet Pico Sprint Bison Arrow Drift Lynx Titan Flash Cobra Pulse Rally Inferno Storm Viper Atlas Phantom Bullet Nova Rhino Mirage Jet Diablo Baron Eclipse".split(
     " ",
@@ -126,6 +133,14 @@ function guildArray() {
 }
 export const fresh = () => ({
   schema: 2,
+  seed: 0,
+  room: -1,
+  rx: 0,
+  ry: 0,
+  found: [] as number[],
+  phase: 0,
+  route: 0,
+  ending: "",
   team: "",
   emblem: 0,
   hue: 0,
@@ -256,6 +271,11 @@ export function parse(raw: string) {
     v.scale < 70 ||
     v.scale > 130 ||
     v.story < 0 ||
+    v.story > 50 ||
+    v.room < -1 ||
+    v.room > 107 ||
+    v.phase < 0 ||
+    v.phase > 1 ||
     !Number.isInteger(v.story)
   )
     throw Error("save");
@@ -348,7 +368,10 @@ export const capacity = (i = p.car) =>
   [3, 1, 2, 6, 4, 2, 8, 12, 4, 3][chassis(i)];
 export const reward = (job = p.job, z = p.zone) =>
   Math.round(
-    (420 + z * 260 + job * 22 + capacity() * 25) *
+    (420 +
+      z * 260 +
+      (job === 62 ? (p.seed % 5) * 140 + 180 : job * 22) +
+      capacity() * 25) *
       (1 + p.skills[7] * 0.1 + p.control[z] / 500 + p.respect[z] / 1000),
   );
 export const price = (n: number) =>

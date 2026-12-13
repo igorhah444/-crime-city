@@ -5,8 +5,11 @@ function check(v: boolean, msg: string) {
 }
 traffic.length = 0;
 for (let j = 0; j < jobs.length; j++) {
-  Object.assign(p, fresh(), { xp: 1800, story: 20 });
-  start(j, j % 6);
+  Object.assign(p, fresh(), {
+    xp: 4500,
+    story: j >= 32 && j < 62 ? j - 12 : 0,
+  });
+  start(j, j >= 32 && j < 62 ? storyZone(p.story) : j % 6);
   menu();
   for (let n = 0; n < 2000 && p.job >= 0; n++) {
     p.x = p.target.x;
@@ -19,6 +22,7 @@ for (let j = 0; j < jobs.length; j++) {
     tick(0.035);
     if (n === 6) parse(JSON.stringify(p));
   }
+  if (j >= 32 && j < 62) check(p.story === j - 11, "story " + j);
   check(
     p.job === -1 && p.money > 250 && p.wins === 1 && p.done.includes(j),
     j + " " + jobs[j],
@@ -36,7 +40,7 @@ try {
   rejected = true;
 }
 check(rejected, "invalid save");
-console.log("32 contracts, rewards, income and save schema passed");
+console.log("63 contracts, rewards, income and save schema passed");
 import { enterRace, free } from "./engine";
 import { cars, guns, zones, restore } from "./data";
 check(
@@ -83,3 +87,9 @@ p.clock = 1.34;
 const foe = { x: p.x, y: p.y, hp: 50 };
 assist(0.02, [foe], () => {});
 check(foe.hp < 50, "companion");
+import { storyZone } from "./story";
+import { nearDoor, enter, inside } from "./rooms";
+Object.assign(p, fresh(), { x: 240, y: 400, drive: false });
+check(!!nearDoor(), "door");
+enter();
+check(inside(), "interior");

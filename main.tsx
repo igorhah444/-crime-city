@@ -1,3 +1,13 @@
+import {
+  enter,
+  inside,
+  service,
+  counter,
+  nearDoor,
+  venues,
+  venue,
+} from "./rooms";
+import { acts, storyZone, storyJob } from "./story";
 import { CrewPage } from "./CrewPage";
 import { owner } from "./crew";
 import { profit, market } from "./data";
@@ -130,7 +140,7 @@ function Results() {
   const cost = fast ? carCost(index) : gunCost(index);
   const free = level() - 1 - p.skills.reduce((a, b) => a + b, 0);
   const skill = fast ? 1 : 0;
-  const story = j === p.story;
+  const story = j === storyJob(p.story) && p.story < 50;
   return (
     <aside>
       <article className="results">
@@ -226,11 +236,11 @@ function Results() {
         </p>
         <div className="next">
           <small>
-            {story ? names[j] + " • " : ""}
+            {story ? names[p.story] + " • " : ""}
             {zones[z]} • от ${reward(j, z)}
           </small>
           <b>{jobs[j]}</b>
-          <p>{story ? lines[j] : g.rules[j]}</p>
+          <p>{story ? lines[p.story] : g.rules[j]}</p>
           <button onClick={() => g.start(j, z, true)}>
             Начать <ChevronRight />
           </button>
@@ -244,7 +254,7 @@ function Results() {
 }
 function MenuPage() {
   const m = g.panel;
-  const chapter = Math.min(5, Math.floor(p.story / 4));
+  const chapter = storyZone(p.story);
   const pts = level() - 1 - p.skills.reduce((a, b) => a + b, 0);
   const achievements = [
     p.wins,
@@ -305,9 +315,37 @@ function MenuPage() {
         )}
         {m === "Сюжет" && (
           <div className="story">
+            <img
+              src="./face.svg"
+              style={{
+                width: 68,
+                borderRadius: 18,
+                filter: "hue-rotate(" + p.story * 48 + "deg)",
+              }}
+            />
+            <small>{acts[Math.floor(p.story / 10)]}</small>
             <h1>{names[p.story]}</h1>
             <p>{lines[p.story]}</p>
-            {p.story === 5 ? (
+            {[30, 40].includes(p.story) ? (
+              <>
+                <button
+                  onClick={() => {
+                    p.route = 1;
+                    g.menu();
+                  }}
+                >
+                  Довериться Мии • переговоры
+                </button>
+                <button
+                  onClick={() => {
+                    p.route = 2;
+                    g.menu();
+                  }}
+                >
+                  За Бруно • стычка
+                </button>
+              </>
+            ) : p.story === 5 ? (
               gangs.slice(0, 2).map((s) => (
                 <button
                   key={s}
@@ -400,20 +438,27 @@ function MenuPage() {
                 fn={() => g.menu()}
               />
             )}
-            {p.story === 20 && <p>Все главы пройдены • Eclipse в гараже</p>}
-            {p.story < 20 && (
+            {p.story === 50 && <p>Финал • {p.ending}</p>}
+            {p.story < 50 && (
               <Row
                 title={"Глава " + (p.story + 1) + " • " + names[p.story]}
-                info={jobs[p.story] + " / " + zones[chapter]}
+                info={jobs[storyJob(p.story)] + " / " + zones[chapter]}
                 locked={chapter > unlocked()}
                 action={
                   chapter > unlocked() ? "Ур. " + (chapter * 3 + 1) : "Сюжет"
                 }
-                fn={() => g.start(p.story, chapter)}
+                fn={() => g.start(storyJob(p.story), chapter)}
               />
             )}
+            <p>Улики в помещениях • {p.found.length}/12 для особого финала</p>
+            <Row
+              title="След на карте"
+              info="3–5 тайников • случайный маршрут на время"
+              action="Поиск"
+              fn={() => g.start(62, zone)}
+            />
             <p>Новый контракт заменяет текущий</p>
-            {jobs.map((s, i) => {
+            {jobs.slice(0, 32).map((s, i) => {
               let lock =
                 (i >= 20 &&
                   i - 20 > unlocked() * 2 + (p.props.includes(5) ? 2 : 0)) ||
@@ -798,6 +843,34 @@ function App() {
   return (
     <>
       <canvas id="world" />
+      {nearDoor() && !inside() && (
+        <button
+          className="door"
+          onClick={() => {
+            enter();
+            g.menu();
+          }}
+        >
+          Войти • {venues[nearDoor()!.type]}
+        </button>
+      )}
+      {inside() && (
+        <button
+          className="door"
+          onClick={() => {
+            if (counter()) {
+              const m = service();
+              p.room = -1;
+              open(m);
+            } else {
+              p.room = -1;
+              save();
+            }
+          }}
+        >
+          {counter() ? "Обратиться • " + service() : "Выйти • " + venue()}
+        </button>
+      )}
       <div className="stats" onClick={() => open("Навыки")}>
         <div className="avatar">
           <img src="./face.svg" />
@@ -835,11 +908,13 @@ function App() {
         </span>
         <div>
           <b>
-            {p.race >= 0
-              ? series[p.race]
-              : ready
-                ? jobs[p.job]
-                : "Новый контракт"}
+            {inside()
+              ? "Идите к стойке"
+              : p.race >= 0
+                ? series[p.race]
+                : ready
+                  ? jobs[p.job]
+                  : "Новый контракт"}
           </b>
           <small>
             {p.race >= 0
@@ -937,7 +1012,10 @@ function App() {
               {i ? "N₂O" : "DRIFT"}
             </button>
           ))}
-        <button className="exit" onClick={g.car}>
+        <button
+          className="exit"
+          onClick={() => (inside() ? (p.room = -1) : g.car())}
+        >
           {p.drive ? <LogOut /> : <CarFront />}
         </button>
         <button
@@ -1015,7 +1093,11 @@ window.onkeydown = (e) => {
   else if (!g.panel) {
     input.keys.add(e.code);
     if (e.code === "KeyR") g.reload();
-    if (e.code === "KeyE") g.car();
+    if (e.code === "KeyE") {
+      if (inside()) p.room = -1;
+      else if (nearDoor()) enter();
+      else g.car();
+    }
   }
 };
 window.onkeyup = (e) => input.keys.delete(e.code);
