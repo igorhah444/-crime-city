@@ -1,3 +1,5 @@
+import { prestige, switchCareer } from "./data";
+import { Phone } from "./Phone";
 import {
   enter,
   inside,
@@ -146,7 +148,7 @@ function Results() {
       <article className="results">
         <header>
           <Trophy color="#ffcf39" />
-          <b>{jobs[job]} ✓</b>
+          <b>{g.result.race >= 0 ? series[g.result.race] : jobs[job]} ✓</b>
           <button aria-label="В город" onClick={() => g.menu()}>
             <X />
           </button>
@@ -278,11 +280,58 @@ function MenuPage() {
             <X />
           </button>
         </header>
+        <Phone name={m} open={open} />
+        {m === "Выбор" && (
+          <>
+            <div className="wheel">
+              {p.guns.slice(-8).map((id, i) => (
+                <button
+                  key={id}
+                  style={{
+                    left:
+                      50 +
+                      36 *
+                        Math.sin(
+                          (i * 2 * Math.PI) / Math.min(8, p.guns.length),
+                        ) +
+                      "%",
+                    top:
+                      50 -
+                      36 *
+                        Math.cos(
+                          (i * 2 * Math.PI) / Math.min(8, p.guns.length),
+                        ) +
+                      "%",
+                  }}
+                  onClick={() => {
+                    p.gun = id;
+                    g.menu();
+                  }}
+                >
+                  {guns[id]}
+                </button>
+              ))}
+              <button
+                style={{ left: "50%", top: "50%" }}
+                onClick={() => {
+                  g.reload();
+                  g.menu();
+                }}
+              >
+                ↻ {g.mag}/12
+              </button>
+            </div>
+            <button className="back" onClick={() => open("Арсенал")}>
+              Весь арсенал
+            </button>
+          </>
+        )}
         {m === "Команда" && <CrewPage />}
         {m === "Меню" && (
           <>
             <h1>
               CRIME <em>CITY</em>
+              <small>2.0 • THE UNDERWORLD UPDATE</small>
             </h1>
             <p>
               Ур. {level()} • {p.xp} XP • Репутация {p.rep} •{" "}
@@ -295,6 +344,7 @@ function MenuPage() {
                     : "Курьер"}
             </p>
             <nav>
+              <button onClick={() => open("Телефон")}>Телефон</button>
               <button onClick={() => open("Команда")}>♛ Команда</button>
               {titles.map((s, i) => {
                 const Icon = icons[i];
@@ -309,7 +359,8 @@ function MenuPage() {
             <p>
               WASD / стрелки — движение, E — машина, пробел — автоогонь или удар
               вблизи. M — карта, Esc — пауза. На телефоне удерживайте прицел для
-              огня или угона.
+              огня или угона. Shift — ручник, N — нитро, R — перезарядка. Для
+              наведения тяните прицел. Коснитесь спидометра для радио.
             </p>
           </>
         )}
@@ -657,12 +708,40 @@ function MenuPage() {
               Свободные очки • {pts} / Следующий уровень через{" "}
               {100 - (p.xp % 100)} XP
             </p>
+            {["Водитель", "Боец", "Предприниматель", "Лидер"].map((name, i) => {
+              const base = [1, 0, 8, 7][i],
+                opts = [
+                  ["Быстрый заряд", "Двойной дрифт"],
+                  ["Урон +15", "Броня за победу"],
+                  ["Доход +40%", "Скидка 14%"],
+                  ["Влияние +6", "Опыт +35"],
+                ][i];
+              return (
+                <div key={name}>
+                  <p>
+                    {name} • нужно {perks[base]} 2/4
+                  </p>
+                  <nav>
+                    {opts.map((o, n) => (
+                      <button
+                        key={o}
+                        className={p.talents[i] === n + 1 ? "on" : ""}
+                        disabled={p.skills[base] < 2}
+                        onClick={() => (p.talents[i] = n + 1)}
+                      >
+                        {o}
+                      </button>
+                    ))}
+                  </nav>
+                </div>
+              );
+            })}
             {perks.map((s, i) => (
               <Row
                 key={s}
                 title={s}
                 info={"◆".repeat(p.skills[i]) + "◇".repeat(4 - p.skills[i])}
-                locked={!pts || p.skills[i] >= 4}
+                locked={pts <= 0 || p.skills[i] >= 4}
                 action="+1"
                 fn={() => p.skills[i]++}
               />
@@ -791,6 +870,20 @@ function MenuPage() {
                 />
               </label>
             ))}
+            {prestige() ? (
+              <button onClick={() => switchCareer(0)}>Основная карьера</button>
+            ) : (
+              p.story === 50 && (
+                <>
+                  <button onClick={() => switchCareer(0)}>
+                    Престиж • Sprint
+                  </button>
+                  <button onClick={() => switchCareer(1)}>
+                    Престиж • $2500
+                  </button>
+                </>
+              )
+            )}
             <button onClick={() => (p.music = !p.music)}>
               Музыка {p.music ? "✓" : "—"}
             </button>
@@ -917,6 +1010,7 @@ function App() {
                   : "Новый контракт"}
           </b>
           <small>
+            {p.job >= 32 && p.job < 62 ? p.phase + 1 + "/2 • " : ""}
             {p.race >= 0
               ? p.step
                 ? p.step +
@@ -1043,7 +1137,7 @@ function App() {
           }}
           onClick={() => {
             if (p.guns.length === 1) open("Арсенал");
-            else p.gun = p.guns[(p.guns.indexOf(p.gun) + 1) % p.guns.length];
+            else open("Выбор");
           }}
         >
           {guns[p.gun]}
@@ -1053,7 +1147,8 @@ function App() {
         </button>
       </div>
       {p.drive && (
-        <div className="speed">
+        <div className="speed" onClick={() => open("Радио")}>
+          ♫
           <CarFront size={17} /> {Math.round(g.speed * 0.4)} км/ч •{" "}
           {Math.ceil(p.fuel)}%
         </div>
@@ -1087,6 +1182,7 @@ window.onpointerup = window.onpointercancel = release;
 window.addEventListener("pointerdown", g.wake);
 window.onkeydown = (e) => {
   g.wake();
+  if (e.target instanceof HTMLInputElement) return;
   if (e.repeat) return;
   if (e.code === "Escape") g.menu(g.panel ? "" : "Меню");
   else if (e.code === "KeyM") g.menu(g.panel ? "" : "Карта");
@@ -1101,7 +1197,7 @@ window.onkeydown = (e) => {
   }
 };
 window.onkeyup = (e) => input.keys.delete(e.code);
-window.onpagehide = save;
+window.onpagehide = () => g.menu(g.panel || "Меню");
 document.onvisibilitychange = () => {
   if (document.hidden) g.menu(g.panel || "Меню");
 };

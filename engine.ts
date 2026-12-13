@@ -32,10 +32,14 @@ export function wake() {
   if (audio.state === "suspended") audio.resume();
 }
 export function beep(f = 440, t = 0.1, m = false) {
-  if (!audio || !(m ? p.music : p.sound)) return;
+  if (!audio || !(m ? p.music && p.musicVol : p.sound && p.sfxVol)) return;
   const o = audio.createOscillator(),
     g = audio.createGain();
-  o.type = m ? "triangle" : "sawtooth";
+  o.type = m
+    ? p.radio === 3 || p.radio === 1
+      ? "sine"
+      : "triangle"
+    : "sawtooth";
   o.frequency.value = f;
   o.frequency.exponentialRampToValueAtTime(
     f * (m ? 0.99 : 0.3),
@@ -47,13 +51,33 @@ export function beep(f = 440, t = 0.1, m = false) {
   o.start();
   o.stop(audio.currentTime + t);
 }
+export const stations = [
+  "Synthwave",
+  "Hip-hop",
+  "Electronic",
+  "Ambient",
+  "Night drive",
+];
+const notes = [
+  [110, 110, 165, 220, 98, 147, 196, 147],
+  [73, 110, 146, 73, 98, 131, 110, 82],
+  [165, 330, 247, 165, 392, 330, 247, 294],
+  [220, 330, 440, 494, 294, 392, 440, 330],
+  [82, 164, 196, 246, 110, 165, 220, 196],
+];
 let beat = 0;
 setInterval(() => {
   if (document.hidden || panel) return;
   const n = beat++ % 16;
-  if (n % 2 === 0 || p.heat > 1)
-    beep([110, 110, 165, 220, 98, 147, 196, 147][n >> 1], 0.32, true);
-  if (n % 4 === 0) beep(62, 0.18, true);
+  const station = p.drive ? p.radio : district(p.x, p.y) % 5;
+  if (n % [2, 3, 1, 4, 2][station] === 0 || p.heat > 2)
+    beep(
+      notes[station][(n + Math.floor(beat / 16)) % 8],
+      station === 3 ? 1.9 : 0.42,
+      true,
+    );
+  if (station !== 3 && n % 4 === 0) beep(62, 0.18, true);
+  if (weather() === 1 && n % 2 === 0) beep(1140 + Math.random() * 605, 0.024);
   if (p.drive && speed > 20) beep(60 + speed / 5, 0.22);
   if (Math.random() < 0.012) beep(320, 0.3);
 }, 165);
@@ -88,14 +112,47 @@ export const shots: {
   dmg: number;
   enemy: boolean;
 }[] = [];
-export const traffic = Array.from({ length: 392 }, (_, i) => ({
-  x: i % 2 ? 480 * (i % 9) + 25 : Math.random() * 4320,
-  y: i % 2 ? Math.random() * 5760 : 480 * (Math.floor(i / 2) % 12) + 25,
-  ped: i >= 154,
-  v: i % 2,
-  sign: i % 4 < 2 ? 1 : -1,
-  id: i,
-}));
+export const traffic = Array.from({ length: 392 }, (_, i) => {
+  const v = i % 2,
+    sign = i % 4 < 2 ? 1 : -1,
+    ped = i >= 154;
+  const lane = Math.floor(i / 4) % (v ? 9 : 12);
+  const axis = lane * 480 + (ped ? 25 : sign * (v ? -46 : 46));
+  const length = v ? 5760 : 4320,
+    along =
+      (Math.floor(i / (v ? 36 : 48)) * (v ? 1140 : 1080) +
+        lane * 187 +
+        (sign > 0 ? 756 : 59) +
+        (ped ? i * 133 : 0)) %
+      length;
+  return {
+    x: v ? (axis + 4320) % 4320 : along,
+    y: v ? along : (axis + 5760) % 5760,
+    id: i,
+    ped,
+    v,
+    sign,
+  };
+});
+let frameIndex = 0;
+const buckets = new Map<number, typeof traffic>();
+export function visibleTraffic(x: number, y: number, w: number, h: number) {
+  const result: typeof traffic = [];
+  for (
+    let a = Math.max(0, Math.floor((x - w) / 480));
+    a <= Math.min(8, Math.floor((x + w) / 480));
+    a++
+  )
+    for (
+      let b = Math.max(0, Math.floor((y - h) / 480));
+      b <= Math.min(11, Math.floor((y + h) / 480));
+      b++
+    ) {
+      const list = buckets.get(a + b * 9);
+      if (list) result.push(...list);
+    }
+  return result;
+}
 export let speed = 0,
   progress = 0,
   mag = 12,
@@ -218,7 +275,7 @@ export const sparks: { x: number; y: number; text: string; life: number }[] =
 function pop(o: Point, text: string) {
   sparks.push({ x: o.x, y: o.y, text, life: 0.7 });
 }
-export let result = { job: 0, cash: 0, xp: 0, bonus: 0, up: false };
+export let result = { race: -1, job: 0, cash: 0, xp: 0, bonus: 0, up: false };
 export function next() {
   const chapter = storyZone(p.story);
   if (p.story < 50 && chapter <= unlocked())
@@ -316,16 +373,27 @@ function finish() {
   const bonus = p.clean ? Math.round(prize * 0.2) : 0;
   const cash = prize + bonus,
     z = p.zone;
-  const xp = 65 + z * 10;
-  result = { job: p.job, cash, xp, bonus, up: (p.xp % 100) + xp >= 100 };
+  const xp = 65 + z * 10 + (p.talents[3] === 2 ? 35 : 0);
+  result = {
+    race: p.race,
+    job: p.job,
+    cash,
+    xp,
+    bonus,
+    up: (p.xp % 100) + xp >= 100,
+  };
   p.money += cash;
   p.wins++;
+  p.bank += Math.min(500, Math.floor(p.bank * 0.01));
   work();
-  p.xp += 65 + z * 10;
+  p.xp += xp;
   p.rep += 10 + z;
   p.control[z] = Math.min(
     100,
-    p.control[z] + (p.job === 12 ? 30 : 8) + p.skills[7],
+    p.control[z] +
+      (p.job === 12 ? 30 : 8) +
+      p.skills[7] +
+      (p.talents[3] === 1 ? 6 : 0),
   );
   p.respect[z] = Math.min(100, p.respect[z] + (p.side === gangs[z] ? 12 : 6));
   if (!p.done.includes(p.job)) p.done.push(p.job);
@@ -369,6 +437,10 @@ function fail() {
   save();
 }
 export function car() {
+  if (inside()) {
+    p.room = -1;
+    return;
+  }
   if (p.drive) {
     p.drive = false;
     p.park = { x: p.x, y: p.y };
@@ -449,7 +521,13 @@ function shoot(a: Point, b: Point, enemy = false) {
     dx: Math.cos(angle) * (enemy ? 240 : 720),
     dy: Math.sin(angle) * (enemy ? 240 : 720),
     life: enemy ? 1.3 : 0.65,
-    dmg: enemy ? 9 : 24 + p.gun * 2 + p.skills[0] * 7 + p.mods[p.gun] * 8,
+    dmg: enemy
+      ? 9
+      : 24 +
+        p.gun * 2 +
+        p.skills[0] * 7 +
+        p.mods[p.gun] * 8 +
+        (p.talents[1] === 1 ? 15 : 0),
     enemy,
   });
 }
@@ -670,6 +748,10 @@ export function tick(dt: number) {
     walk(x, y, dt);
     if (!p.found.includes(p.room) && Math.hypot(p.rx + 110, p.ry) < 27) {
       p.found.push(p.room);
+      if (p.found.length === 6 && !p.cars.includes(58)) {
+        p.cars.push(58);
+        p.news = "Шесть улик • Hurricane ждёт в гараже";
+      }
       p.money += 180;
       p.xp += 25;
       toast("Улика • +$180 • +25 XP");
@@ -688,7 +770,11 @@ export function tick(dt: number) {
     part(5) * 0.8 -
     (weather() === 1 ? 1.4 : 0);
   boost = drive && !skid && l > 0.1 && input.keys.has("KeyN") && p.tank > 1;
-  p.tank = clamp(p.tank + dt * (boost ? -36 + part(6) * 5 : 8), 0, 100);
+  p.tank = clamp(
+    p.tank + dt * (boost ? -36 + part(6) * 5 : p.talents[0] === 1 ? 17 : 8),
+    0,
+    100,
+  );
   slip *= Math.exp(-dt * (skid ? 2 : grip));
   if (l > 0.1) {
     const diff = Math.atan2(y, x) - p.a;
@@ -718,7 +804,8 @@ export function tick(dt: number) {
   if (drive && speed > 100 && (skid || Math.abs(slip) > 0.2)) {
     burst(p, "tyre", 1, p.a);
     if (Math.random() < dt * 14) burst(p, "smoke", 3);
-    if (Math.abs(slip) > 0.3) drift += dt * speed * Math.abs(slip);
+    if (Math.abs(slip) > 0.3)
+      drift += dt * speed * Math.abs(slip) * (p.talents[0] === 2 ? 2 : 1);
   }
   move(p, Math.cos(p.a - slip) * speed * dt, Math.sin(p.a - slip) * speed * dt);
   p.miles += dist(old, p) / 10;
@@ -727,15 +814,20 @@ export function tick(dt: number) {
     hurt(5);
     if (p.wins >= 2) p.heat += 0.32;
   }
+  frameIndex++;
+  for (const list of buckets.values()) list.length = 0;
   for (const a of traffic) {
+    const cell = Math.floor(a.x / 480) + 9 * Math.floor(a.y / 480);
+    if (!buckets.has(cell)) buckets.set(cell, []);
+    buckets.get(cell)!.push(a);
     const k = a.v ? "y" : "x",
       max = a.v ? 5760 : 4320;
     const offscreen = Math.abs(a.x - p.x) > 1150 || Math.abs(a.y - p.y) > 1050;
-    if (offscreen && Math.floor(p.clock * 60 + a.id) % 4 !== 0) continue;
+    if (offscreen && (frameIndex + a.id) % 4 !== 0) continue;
     const toLight = (Math.round(a[k] / 480) * 480 - a[k]) * a.sign;
     if (!a.ped && toLight > 90 && toLight < 110 && signal(a.x, a.y) !== a.v)
       continue;
-    const pace = a.ped ? (hour() < 6 ? 14 : 38) : 95 + (a.id % 39);
+    const pace = a.ped ? (hour() < 6 ? 14 : 38) : 100 + (a.id % 4) * 5;
     a[k] = (a[k] + dt * (offscreen ? 4 : 1) * pace * a.sign + max) % max;
     if (offscreen) continue;
     if (!a.ped && drive && speed > 125 && dist(a, p) < (p.wins < 2 ? 24 : 35)) {
@@ -745,6 +837,7 @@ export function tick(dt: number) {
     }
   }
   if (!p.heat) p.hp = Math.min(100 + p.skills[3] * 25, p.hp + dt * 1.6);
+  const wanted = p.heat > 0;
   p.heat = clamp(
     p.heat -
       dt *
@@ -755,6 +848,7 @@ export function tick(dt: number) {
     0,
     6,
   );
+  if (wanted && !p.heat && p.job !== 4) pop(p, "Розыск снят");
   siren -= dt;
   if (p.heat > 3 && siren <= 0) {
     siren = 5;
@@ -830,6 +924,7 @@ export function tick(dt: number) {
       mobs.splice(mobs.indexOf(m), 1);
       if (m.hp <= 0) {
         pop(m, "+$40");
+        if (p.talents[1] === 2) p.armor = Math.min(100, p.armor + 8);
         p.money += 40;
         p.kills++;
         p.ammo += 4;

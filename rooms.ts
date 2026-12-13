@@ -33,7 +33,7 @@ export function enter() {
 export function walk(x: number, y: number, dt: number) {
   const speed = (140 * dt) / Math.max(1, Math.hypot(x, y));
   p.rx = clamp(p.rx + x * speed, -140, 140);
-  p.ry = clamp(p.ry + y * speed, -105, 115);
+  p.ry = clamp(p.ry + y * speed, -20, 115);
 }
 export const counter = () => p.ry < 5;
 export const service = () =>
@@ -87,6 +87,44 @@ export function roomDraw(
   for (let i = 0; i < 5; i++) {
     c.fillStyle = ["#a36476", "#359893", "#ab9b68"][(i + p.room) % 3];
     c.fillRect(80 + i * 14, -68, 9, 16);
+  }
+  const kind = (p.room + 1) % 10;
+  for (const x of [-145, 72]) {
+    c.fillStyle = "#101329";
+    c.fillRect(x, -126, 74, 40);
+    for (let i = 0; i < 5; i++) {
+      c.fillStyle = i % 2 ? color : "#8586a1";
+      c.fillRect(x + i * 14 + 4, -118, 9, 24);
+    }
+  }
+  for (const x of [-146, 126]) {
+    c.fillStyle = "#1d203b";
+    c.fillRect(x, 26, 23, 89);
+    if (kind === 5 || kind === 7 || kind === 0) {
+      c.fillStyle = color;
+      c.fillRect(x, 22, 22, 81);
+      for (let i = 0; i < 3; i++) {
+        c.fillStyle = "#25234466";
+        c.fillRect(x + 3, 24 + i * 27, 17, 24);
+      }
+    } else {
+      for (let i = 0; i < 3; i++) {
+        c.fillStyle = kind === 6 ? "#a56b3b" : "#657895";
+        c.fillRect(x, 28 + i * 28, 22, 23);
+        c.fillStyle = "#24253b";
+        c.fillRect(x + 4, 35 + i * 28, 14, 4);
+      }
+    }
+  }
+  if (kind === 5) {
+    for (let x = -3; x <= 3; x++)
+      for (let y = 0; y < 4; y++) {
+        c.fillStyle = ["#a655a6", "#188e93", "#326ca2", "#423869"][
+          Math.abs(x + y + Math.floor(p.clock * 3)) % 4
+        ];
+        c.fillRect(x * 26 - 12, y * 26 + 2, 24, 24);
+      }
+    man(63, 61, "#eb6992", p.clock);
   }
   man(0, -95, color, 1.57);
   if (!p.found.includes(p.room)) {

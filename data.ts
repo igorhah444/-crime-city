@@ -133,6 +133,10 @@ function guildArray() {
 }
 export const fresh = () => ({
   schema: 2,
+  talents: [0, 0, 0, 0],
+  bank: 0,
+  shirt: 0,
+  radio: 0,
   seed: 0,
   room: -1,
   rx: 0,
@@ -217,47 +221,25 @@ export const fresh = () => ({
 export function parse(raw: string) {
   const v = JSON.parse(raw),
     base = fresh();
+  if (v.schema === 2 && v.talents === undefined) v.talents = base.talents;
   if (v.clean === undefined) v.clean = false;
-  if (v.schema == null || v.schema === 2) {
+  if (v.schema == null) {
     for (const k of ["respect", "control"])
       if (v[k]?.length === 6) v[k].push(0, 0, 0, 0, 0, 0);
-    for (const k of Object.keys(base) as (keyof typeof base)[])
-      if (
-        ![
-          "money",
-          "xp",
-          "story",
-          "cars",
-          "guns",
-          "skills",
-          "control",
-          "respect",
-          "job",
-          "x",
-          "y",
-          "time",
-          "props",
-        ].includes(k)
-      )
-        v[k] ??= base[k];
-  }
-  if (v.schema == null) {
-    for (const k of [
-      "schema",
-      "quality",
-      "shake",
-      "lefty",
-      "scale",
-      "opacity",
-      "sensitivity",
-      "aim",
-      "musicVol",
-      "sfxVol",
-    ])
-      v[k] = base[k as keyof typeof base];
+    for (const k of Object.keys(base) as (keyof typeof base)[]) {
+      if (k === "x") break;
+      v[k] = base[k];
+    }
   }
   if (
     v.schema !== 2 ||
+    v.bank < 0 ||
+    v.clock < 0 ||
+    v.escort < -1 ||
+    v.escort > 7 ||
+    !Number.isInteger(v.room) ||
+    !Number.isInteger(v.phase) ||
+    (v.race >= 0 && (v.job !== 9 || v.step > 8)) ||
     v.race < -1 ||
     v.race > 6 ||
     !Number.isInteger(v.race) ||
@@ -301,21 +283,36 @@ export function parse(raw: string) {
         p.y >= 0 &&
         p.y < 5760,
     ) ||
+    v.skills.some((n: number) => n > 4) ||
+    v.upgrades.some((n: number) => n > 3) ||
+    !v.cars.includes(v.car) ||
+    !v.guns.includes(v.gun) ||
+    v.props.some((i: number) => !properties[i]) ||
+    v.radio < 0 ||
+    v.radio > 4 ||
+    !Number.isInteger(v.radio) ||
+    v.step < 0 ||
     !cars[v.car] ||
     !guns[v.gun] ||
     !zones[v.zone] ||
     (v.job !== -1 && !jobs[v.job])
   )
     throw Error();
-  return v as ReturnType<typeof fresh>;
+  return Object.fromEntries(
+    Object.keys(base).map((k) => [k, v[k]]),
+  ) as ReturnType<typeof fresh>;
 }
 export let storageWarning = "";
 export function restore(store: Storage) {
-  for (const key of ["city2", "city2_prev", "city"]) {
+  for (const key of store.getItem("underworldSlot") === "plus"
+    ? ["city2_plus", "city2_plus_prev", "city2", "city2_prev", "city"]
+    : ["city2", "city2_prev", "city", "city_v1_backup"]) {
     const raw = store.getItem(key);
     if (!raw) continue;
     try {
       const data = parse(raw);
+      if (!key.includes("plus") && store.getItem("underworldSlot") === "plus")
+        store.removeItem("underworldSlot");
       if (key === "city" && !store.getItem("city_v1_backup"))
         store.setItem("city_v1_backup", raw);
       return data;
@@ -335,11 +332,13 @@ export const p = (() => {
     return fresh();
   }
 })();
+const currentSlot = prestige();
 export function save() {
   try {
     const next = JSON.stringify(p);
     parse(next);
-    const old = localStorage.city2;
+    const key = currentSlot ? "city2_plus" : "city2";
+    const old = localStorage[key];
     if (old === next) return true;
     if (old) {
       let valid = false;
@@ -347,9 +346,9 @@ export function save() {
         parse(old);
         valid = true;
       } catch {}
-      if (valid) localStorage.city2_prev = old;
+      if (valid) localStorage[key + "_prev"] = old;
     }
-    localStorage.city2 = next;
+    localStorage[key] = next;
     return true;
   } catch {
     storageWarning = "Не удалось сохранить игру";
@@ -362,7 +361,7 @@ export const income = () =>
   Math.round(
     (p.props.reduce((a, b) => a + profit(b), 0) +
       p.control.filter((v) => v >= 100).length * 100) *
-      (1 + p.skills[8] * 0.25),
+      (1 + p.skills[8] * 0.25 + (p.talents[2] === 1 ? 0.4 : 0)),
   );
 export const capacity = (i = p.car) =>
   [3, 1, 2, 6, 4, 2, 8, 12, 4, 3][chassis(i)];
@@ -375,7 +374,13 @@ export const reward = (job = p.job, z = p.zone) =>
       (1 + p.skills[7] * 0.1 + p.control[z] / 500 + p.respect[z] / 1000),
   );
 export const price = (n: number) =>
-  Math.round(n * (1 - p.skills[9] * 0.07 - (p.props.includes(3) ? 0.1 : 0)));
+  Math.round(
+    n *
+      (1 -
+        p.skills[9] * 0.07 -
+        (p.talents[2] === 2 ? 0.14 : 0) -
+        (p.props.includes(3) ? 0.1 : 0)),
+  );
 
 export const carCost = (i: number) => price(i === 2 ? 675 : 460 + i * i * 92);
 export const gunCost = (i: number) => price(180 + i * i * 50);
@@ -410,4 +415,37 @@ export function profit(i: number) {
   return Math.round(
     (10 + 6 * i) * (1 + 0.45 * p.invest[i]) * market() - p.invest[i] * 2,
   );
+}
+
+export function prestige() {
+  try {
+    return localStorage.underworldSlot === "plus";
+  } catch {
+    return false;
+  }
+}
+export function switchCareer(start: number) {
+  if (!save()) return;
+  try {
+    if (prestige()) localStorage.removeItem("underworldSlot");
+    else {
+      if (p.story < 50) return;
+      if (!localStorage.city2_plus) {
+        const next = fresh();
+        next.money = start === 0 ? 250 : 2500;
+        if (start === 0) {
+          next.cars.push(2);
+          next.car = 2;
+          next.paint = 2;
+        }
+        next.xp = 500;
+        next.rep = 100;
+        localStorage.city2_plus = JSON.stringify(next);
+      }
+      localStorage.underworldSlot = "plus";
+    }
+    location.reload();
+  } catch {
+    storageWarning = "Не удалось сменить карьеру";
+  }
 }

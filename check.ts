@@ -93,3 +93,53 @@ Object.assign(p, fresh(), { x: 240, y: 400, drive: false });
 check(!!nearDoor(), "door");
 enter();
 check(inside(), "interior");
+import { boost, speed } from "./engine";
+menu();
+Object.assign(p, fresh(), { job: -1, drive: true });
+input.y = -1;
+input.keys.add("KeyN");
+for (let i = 0; i < 20; i++) tick(0.016);
+check(boost && p.tank < 100 && speed > 300 && p.y < 565, "boost");
+input.keys.clear();
+input.y = 0;
+for (let i = 0; i < 50; i++) tick(0.016);
+check(speed < 1, "brakes");
+check(
+  !free(170, 170) && free(480, 480) && !free(1450, 480),
+  "collision and lock",
+);
+Object.assign(p, fresh(), { x: 480, y: 480, drive: true, a: 0 });
+enterRace(0, 0);
+tick(0.016);
+input.x = 1;
+for (let i = 0; i < 270 && p.job >= 0; i++) {
+  if (p.step === 2) {
+    input.x = 0;
+    input.y = 1;
+  }
+  tick(0.016);
+}
+check(p.medals === 1, "sprint with steering");
+console.log("Boost, braking, collision, area gate and sprint passed");
+import { drift } from "./engine";
+menu();
+Object.assign(p, fresh(), { x: 480, y: 480, job: -1 });
+input.x = 1;
+for (let n = 0; n < 40; n++) tick(0.016);
+input.x = 0;
+input.y = 1;
+input.keys.add("ShiftLeft");
+for (let n = 0; n < 16; n++) tick(0.016);
+check(drift > 0, "drift");
+const backup = new Map([
+  ["city2", "broken"],
+  ["city2_prev", JSON.stringify(fresh())],
+]);
+check(
+  restore({
+    getItem: (k: string) => backup.get(k),
+    setItem: (k: string, v: string) => backup.set(k, v),
+  } as unknown as Storage).money === 250 &&
+    backup.get("city2_damaged") === "broken",
+  "backup fallback",
+);

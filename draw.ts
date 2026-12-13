@@ -146,6 +146,39 @@ function block(i: number, j: number) {
     R(x - 2, 294, 112, 4, neon);
     glow(x + 55, 305, 103, neon + "45");
   }
+  if (z === 8 || z === 3 || key % 7 === 1) {
+    for (const x of [120, 262]) {
+      R(x, 92, 98, 188, "#0b223d");
+      for (let n = 0; n < 11; n++) {
+        R(x + 3, 96 + n * 16, 90, 12, n % 3 ? "#195277" : "#246293");
+        for (let l = 0; l < 5; l++)
+          R(x + l * 18, 96 + n * 16, 2, 12, "#15273b");
+      }
+      R(x + 12, 103, 71, 65, "#273c5c");
+      dot(x + 47, 137, 26, "#101932");
+      dot(x + 47, 137, 22, "#526989");
+      dot(x + 47, 137, 18, "#1b284b");
+      c.font = "900 22px system-ui";
+      c.fillStyle = "#77abc8";
+      c.fillText("H", x + 37, 145);
+    }
+  }
+  if (z === 7 || z === 10 || z === 11) {
+    for (const x of [120, 262])
+      for (let n = 0; n < 4; n++) {
+        const y = 95 + n * 46;
+        R(x, y, 98, 43, "#15172b");
+        R(
+          x + 2,
+          y,
+          94,
+          38,
+          z === 11 ? "#72454a" : z === 10 ? "#76859d" : "#a15737",
+        );
+        for (let t = 0; t < 10; t++)
+          R(x + 6 + 9 * t, y + 4, 3, 30, "#18132a50");
+      }
+  }
   if (key % 3 === 0) {
     R(125, 115, 92, 160, "#29283e");
     for (let n = 0; n < 5; n++) R(126, 120 + n * 36, 75, 2, "#a5a6bf");
@@ -406,7 +439,12 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
         R(i * 480, j * 480, 480, 480, "#0b0925ad");
     }
   particles(c, dt, true);
-  for (const a of g.traffic) {
+  for (const a of g.visibleTraffic(
+    cx,
+    cy,
+    (w / s) * 0.5 + 140,
+    (h / s) * 0.55 + 140,
+  )) {
     if (
       Math.abs(a.x - cx) > (w / s) * 0.5 + 130 ||
       Math.abs(a.y - cy) > (h / s) * 0.55 + 130
@@ -502,7 +540,7 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
   }
   vehicle(car.x, car.y, p.a, colors[p.paint], p.drive, chassis(p.car) === 1);
   if (!p.drive) {
-    man(p.x, p.y, "#f9cd43", p.a);
+    man(p.x, p.y, colors[p.shirt], p.a);
     dot(p.x, p.y - 21, 4, "#ffe543");
   }
   for (const b of g.shots) dot(b.x, b.y, 5, b.enemy ? "#ff4979" : "#fff79f");
@@ -551,6 +589,13 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
     c.fillStyle = "white";
     c.font = "bold 13px sans-serif";
     c.fillText(Math.ceil(dist(p, o) / 5) + " м", 0, 42);
+    c.restore();
+  }
+  if (g.input.fire && Math.hypot(g.aimStick.x, g.aimStick.y) > 12) {
+    c.save();
+    c.translate(p.x, p.y);
+    c.rotate(Math.atan2(g.aimStick.y, g.aimStick.x));
+    for (let i = 40; i < 240; i += 16) R(i, -1, 7, 2, "#fff590ae");
     c.restore();
   }
   if (g.event) marker(g.event, "#42f4cd", "?");
