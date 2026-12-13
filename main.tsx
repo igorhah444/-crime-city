@@ -1,0 +1,834 @@
+import React from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Heart,
+  Shield,
+  CarFront,
+  Crosshair,
+  LogOut,
+  BriefcaseBusiness,
+  Backpack,
+  Menu,
+  MapPin,
+  X,
+  Star,
+  ChevronsUp,
+  Package,
+  Settings,
+  Store,
+  Trophy,
+  Plus,
+  Hand,
+  ChevronRight,
+} from "lucide-react";
+import * as g from "./engine";
+import { draw } from "./draw";
+import {
+  p,
+  parse,
+  save,
+  level,
+  unlocked,
+  price,
+  colors,
+  perks,
+  properties,
+  income,
+  cars,
+  guns,
+  gangs,
+  zones,
+  names,
+  lines,
+  jobs,
+  reward,
+  carCost,
+  gunCost,
+  equipCar,
+  equipGun,
+  topSpeed,
+  district,
+  dist,
+} from "./data";
+import "./style.css";
+let zone = p.zone,
+  tab = "Магазин",
+  stick = -1,
+  fire = -1,
+  origin = [0, 0];
+const input = g.input;
+const titles = [
+  "Контракты",
+  "Гараж",
+  "Арсенал",
+  "Навыки",
+  "Бизнес",
+  "Награды",
+  "Карта",
+  "Настройки",
+];
+const icons = [
+  BriefcaseBusiness,
+  CarFront,
+  Backpack,
+  ChevronsUp,
+  Store,
+  Trophy,
+  MapPin,
+  Settings,
+];
+const open = (s: string) => {
+  zone = district(p.x, p.y);
+  g.menu(s);
+};
+function buy(cost: number, fn: () => void) {
+  if (cost > p.money) return g.toast("Недостаточно денег");
+  p.money -= cost;
+  fn();
+  save();
+  g.beep(850);
+}
+function Row({
+  title,
+  info = "",
+  cost = 0,
+  action = "",
+  fn,
+  locked = false,
+  icon,
+}: any) {
+  return (
+    <section>
+      {icon}
+      <div>
+        <b>{title}</b>
+        <small>{info}</small>
+      </div>
+      {fn && (
+        <button disabled={locked} onClick={() => buy(cost, fn)}>
+          {action || "$" + cost}
+        </button>
+      )}
+    </section>
+  );
+}
+function Results() {
+  const { job, cash, xp, bonus, up } = g.result;
+  const { j, z } = g.next();
+  const fast = [1, 5, 7, 9, 10].includes(j);
+  const index = 2;
+  const offer = fast
+    ? p.car < index && !p.cars.includes(index)
+    : p.gun < index && !p.guns.includes(index);
+  const cost = fast ? carCost(index) : gunCost(index);
+  const free = level() - 1 - p.skills.reduce((a, b) => a + b, 0);
+  const skill = fast ? 1 : 0;
+  const story = j === p.story;
+  return (
+    <aside>
+      <article className="results">
+        <header>
+          <Trophy color="#ffcf39" />
+          <b>{jobs[job]} ✓</b>
+          <button aria-label="В город" onClick={() => g.menu()}>
+            <X />
+          </button>
+        </header>
+        <div className="payout">
+          <strong>+${cash}</strong>
+          <b>+{xp} XP</b>
+        </div>
+        <small>
+          {bonus
+            ? "Без урона • бонус $" + bonus + " включён"
+            : "Без урона можно заработать на 20% больше"}
+        </small>
+        <div className="xpbar">
+          <i style={{ width: (p.xp % 100) + "%" }} />
+        </div>
+        <small>
+          {up ? "Новый уровень! " : ""}Ур. {level()} • {100 - (p.xp % 100)} XP
+          до следующего
+        </small>
+        {offer && (
+          <button
+            className="offer"
+            disabled={p.money < cost}
+            onClick={() => {
+              if (fast ? p.cars.includes(index) : p.guns.includes(index))
+                return;
+              buy(cost, () => (fast ? equipCar(index) : equipGun(index)));
+            }}
+          >
+            {fast ? <CarFront /> : <Crosshair />}
+            <div>
+              {fast ? "Спорткар " + cars[index] : guns[index]}
+              <small>
+                {fast
+                  ? Math.round(topSpeed() * 0.4) +
+                    " → " +
+                    Math.round(topSpeed(index) * 0.4) +
+                    " км/ч"
+                  : "Темп огня ↑ • урон " +
+                    (24 + p.gun * 2 + p.skills[0] * 7) +
+                    " → " +
+                    (28 + p.skills[0] * 7)}
+              </small>
+            </div>
+            <b>Купить ${cost}</b>
+          </button>
+        )}
+        {!offer &&
+          p.wins >= 3 &&
+          p.tune < 8 &&
+          p.money >= price(320 * (1 + p.tune)) && (
+            <button
+              className="offer"
+              onClick={() => {
+                if (p.tune < 8) buy(price(320 * (1 + p.tune)), () => p.tune++);
+              }}
+            >
+              <CarFront />
+              <div>
+                Тюнинг {p.tune + 1}/8<small>+7 км/ч и прочность</small>
+              </div>
+              <b>Купить ${price(320 * (1 + p.tune))}</b>
+            </button>
+          )}
+        {free > 0 && p.skills[skill] < 4 && (
+          <button
+            className="offer"
+            onClick={() => {
+              if (
+                level() - 1 > p.skills.reduce((a, b) => a + b, 0) &&
+                p.skills[skill] < 4
+              ) {
+                p.skills[skill]++;
+                g.beep(790);
+                save();
+              }
+            }}
+          >
+            <ChevronsUp />
+            {fast ? "Разгон +1" : "Урон +7"}
+            <b>1 очко</b>
+          </button>
+        )}
+        <p>
+          Баланс ${p.money} • {cars[p.car]} • {guns[p.gun]}
+        </p>
+        <div className="next">
+          <small>
+            {story ? names[j] + " • " : ""}
+            {zones[z]} • от ${reward(j, z)}
+          </small>
+          <b>{jobs[j]}</b>
+          <p>{story ? lines[j] : g.rules[j]}</p>
+          <button onClick={() => g.start(j, z, true)}>
+            Начать <ChevronRight />
+          </button>
+        </div>
+        <button className="other" onClick={() => open("Контракты")}>
+          Другие контракты
+        </button>
+      </article>
+    </aside>
+  );
+}
+function MenuPage() {
+  const m = g.panel;
+  const chapter = Math.min(5, Math.floor(p.story / 4));
+  const pts = level() - 1 - p.skills.reduce((a, b) => a + b, 0);
+  const achievements = [
+    p.wins,
+    p.kills,
+    p.cars.length,
+    p.guns.length,
+    p.props.length,
+    p.story,
+    p.loot,
+    Math.floor(p.miles),
+    p.rep,
+    p.control.filter((x) => x >= 100).length,
+  ];
+  return (
+    <aside>
+      <article>
+        <header>
+          <h2>{m}</h2>
+          <strong>${p.money}</strong>
+          <button onClick={() => g.menu()}>
+            <X />
+          </button>
+        </header>
+        {m === "Меню" && (
+          <>
+            <h1>
+              CRIME <em>CITY</em>
+            </h1>
+            <p>
+              Ур. {level()} • {p.xp} XP • Репутация {p.rep} •{" "}
+              {p.control.every((x) => x >= 100)
+                ? "Король города"
+                : p.props.length
+                  ? "Владелец"
+                  : p.rep >= 100
+                    ? "Авторитет"
+                    : "Курьер"}
+            </p>
+            <nav>
+              {titles.map((s, i) => {
+                const Icon = icons[i];
+                return (
+                  <button key={s} onClick={() => open(s)}>
+                    <Icon />
+                    {s}
+                  </button>
+                );
+              })}
+            </nav>
+            <p>
+              WASD / стрелки — движение, E — машина, пробел — автоогонь или удар
+              вблизи. M — карта, Esc — пауза. На телефоне удерживайте прицел для
+              огня или угона.
+            </p>
+          </>
+        )}
+        {m === "Сюжет" && (
+          <div className="story">
+            <h1>{names[p.story]}</h1>
+            <p>{lines[p.story]}</p>
+            {p.story === 5 ? (
+              gangs.slice(0, 2).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => {
+                    p.side = s;
+                    g.menu();
+                  }}
+                >
+                  Союз • {s} {s === gangs[0] ? "+25 патронов" : "+20 брони"}
+                </button>
+              ))
+            ) : (
+              <button onClick={() => g.menu()}>
+                В путь <ChevronRight />
+              </button>
+            )}
+          </div>
+        )}
+        {(m === "Карта" || m === "Контракты") && (
+          <>
+            <div className="grid">
+              {zones.map((s, i) => (
+                <button
+                  key={s}
+                  className={zone === i ? "on" : ""}
+                  disabled={i > unlocked()}
+                  onClick={() => (zone = i)}
+                >
+                  {s}
+                  <small>
+                    {i > unlocked()
+                      ? "Ур. " + (i * 3 + 1)
+                      : gangs[i] + " " + p.control[i] + "%"}
+                  </small>
+                </button>
+              ))}
+              <i style={{ left: p.x / 43.2 + "%", top: p.y / 28.8 + "%" }}>●</i>
+              {p.job >= 0 && g.kind() !== 4 && (
+                <i
+                  style={{
+                    left: p.target.x / 43.2 + "%",
+                    top: p.target.y / 28.8 + "%",
+                    color: "gold",
+                  }}
+                >
+                  ◆
+                </i>
+              )}
+            </div>
+            <p>
+              {zones[zone]} • Влияние {p.control[zone]}% • Уважение{" "}
+              {p.respect[zone]} • Союз {p.side || "—"}
+            </p>
+            {p.job >= 0 && (
+              <Row
+                title={jobs[p.job]}
+                info={g.goal() + " • $" + reward()}
+                action="Продолжить"
+                fn={() => g.menu()}
+              />
+            )}
+            {p.story === 20 && <p>Все главы пройдены • Eclipse в гараже</p>}
+            {p.story < 20 && (
+              <Row
+                title={"Глава " + (p.story + 1) + " • " + names[p.story]}
+                info={jobs[p.story] + " / " + zones[chapter]}
+                locked={chapter > unlocked()}
+                action={
+                  chapter > unlocked() ? "Ур. " + (chapter * 3 + 1) : "Сюжет"
+                }
+                fn={() => g.start(p.story, chapter)}
+              />
+            )}
+            <p>Новый контракт заменяет текущий</p>
+            {jobs.map((s, i) => {
+              let lock =
+                (i >= 20 &&
+                  i - 20 > unlocked() * 2 + (p.props.includes(5) ? 2 : 0)) ||
+                (i >= 12 && i < 20 && level() < 6);
+              return (
+                <Row
+                  key={s}
+                  title={s}
+                  info={
+                    g.rules[i] + " • " + (p.done.includes(i) ? "✓" : "Новый")
+                  }
+                  action={lock ? "Закрыто" : "Начать"}
+                  locked={lock}
+                  fn={() => g.start(i, zone)}
+                />
+              );
+            })}
+          </>
+        )}
+        {m === "Гараж" && (
+          <>
+            <Row
+              title={cars[p.car] + " • " + Math.ceil(p.fuel) + "%"}
+              locked={p.job === 29 && p.fuel > 0}
+              info="Ремонт и подача"
+              cost={p.props.includes(2) || !p.fuel ? 0 : price(50)}
+              action={p.props.includes(2) || !p.fuel ? "Вызвать" : ""}
+              fn={() => {
+                p.drive = true;
+                p.fuel = 100;
+                g.menu();
+              }}
+            />
+            <Row
+              title="Перекраска"
+              locked={p.job === 24}
+              info="Снять розыск"
+              cost={price(180)}
+              fn={() => {
+                p.paint = (p.paint + 1) % 5;
+                p.heat = 0;
+              }}
+            />
+            <Row
+              title={"Тюнинг гаража " + p.tune + "/8"}
+              info="+ скорость и прочность"
+              locked={p.tune >= 8}
+              cost={price(320 * (1 + p.tune))}
+              fn={() => p.tune++}
+            />
+            {cars.map((s, i) => {
+              const own = p.cars.includes(i),
+                lock =
+                  !own &&
+                  (i === 24
+                    ? p.story < 20
+                    : i > 5 + level() && !p.props.includes(6));
+              return (
+                <Row
+                  key={s}
+                  icon={<CarFront color={colors[i % 5]} />}
+                  title={s}
+                  info={
+                    ["Компакт", "Мото", "Спорт", "Внедорожник"][i % 4] +
+                    " • " +
+                    Math.round(topSpeed(i) * 0.4) +
+                    " км/ч" +
+                    " • груз " +
+                    [3, 1, 2, 6][i % 4]
+                  }
+                  locked={lock || p.car === i}
+                  action={
+                    lock
+                      ? i === 24
+                        ? "Финал"
+                        : "Ур. " + (i - 5)
+                      : p.car === i
+                        ? "Выбрано"
+                        : own
+                          ? "Выбрать"
+                          : ""
+                  }
+                  cost={own ? 0 : carCost(i)}
+                  fn={() => {
+                    equipCar(i);
+                  }}
+                />
+              );
+            })}
+          </>
+        )}
+        {m === "Арсенал" && (
+          <>
+            <Row
+              title="Аптечка"
+              cost={price(60)}
+              locked={p.hp >= 100 + 25 * p.skills[3]}
+              fn={() => (p.hp = 100 + p.skills[3] * 25)}
+            />
+            <Row
+              title="Броня"
+              cost={price(95)}
+              locked={p.armor >= 100}
+              fn={() => (p.armor = 100)}
+            />
+            <Row
+              title={"Патроны • " + p.ammo}
+              action="+60 • $40"
+              cost={40}
+              fn={() => (p.ammo += 60)}
+            />
+            {guns.map((s, i) => {
+              const own = p.guns.includes(i);
+              return (
+                <Row
+                  key={s}
+                  icon={<Crosshair color={colors[i % 5]} />}
+                  title={s}
+                  info={
+                    "Урон " +
+                    (24 + i * 2 + p.skills[0] * 7) +
+                    " • темп " +
+                    (1 + (i % 4))
+                  }
+                  action={p.gun === i ? "В руках" : own ? "Взять" : ""}
+                  locked={p.gun === i}
+                  cost={own ? 0 : gunCost(i)}
+                  fn={() => {
+                    equipGun(i);
+                  }}
+                />
+              );
+            })}
+          </>
+        )}
+        {m === "Навыки" && (
+          <>
+            <p>
+              Свободные очки • {pts} / Следующий уровень через{" "}
+              {100 - (p.xp % 100)} XP
+            </p>
+            {perks.map((s, i) => (
+              <Row
+                key={s}
+                title={s}
+                info={"◆".repeat(p.skills[i]) + "◇".repeat(4 - p.skills[i])}
+                locked={!pts || p.skills[i] >= 4}
+                action="+1"
+                fn={() => p.skills[i]++}
+              />
+            ))}
+          </>
+        )}
+        {m === "Бизнес" && (
+          <>
+            <p>Доход ${income()} / мин • до 4 часов вне игры</p>
+            {p.props.includes(4) && (
+              <Row
+                title={"Товар на складе • " + p.goods}
+                action={"Продать $" + p.goods * 90}
+                locked={!p.goods}
+                fn={() => {
+                  p.money += p.goods * 90;
+                  p.goods = 0;
+                }}
+              />
+            )}
+            {properties.map((s, i) => (
+              <Row
+                key={s}
+                title={s}
+                info={
+                  "$" +
+                  (10 + i * 6) +
+                  "/мин " +
+                  ([
+                    "",
+                    "",
+                    "Бесплатный ремонт",
+                    "Скидка 10%",
+                    "",
+                    "Новые заказы",
+                    "Все авто",
+                  ][i] || "")
+                }
+                action={p.props.includes(i) ? "Ваше" : ""}
+                locked={p.props.includes(i)}
+                cost={price(650 + i * i * 190)}
+                fn={() => p.props.push(i)}
+              />
+            ))}
+          </>
+        )}
+        {m === "Награды" &&
+          achievements.flatMap((v, i) =>
+            Array.from({ length: 6 }, (_, j) => {
+              const n = [5, 10, 4, 3, 2, 3, 1, 500, 100, 1][i] * (j + 1);
+              return (
+                <Row
+                  key={i + "-" + j}
+                  title={
+                    [
+                      "Контракты",
+                      "Победы в бою",
+                      "Авто",
+                      "Арсенал",
+                      "Объекты",
+                      "Главы",
+                      "Алмазы",
+                      "Метры",
+                      "Репутация",
+                      "Районы",
+                    ][i] +
+                    " • " +
+                    n
+                  }
+                  info={v >= n ? "🏆 Открыто" : v + " / " + n}
+                />
+              );
+            }),
+          )}
+        {m === "Настройки" && (
+          <nav>
+            <button onClick={() => (p.music = !p.music)}>
+              Музыка {p.music ? "✓" : "—"}
+            </button>
+            <button onClick={() => (p.sound = !p.sound)}>
+              Звуки {p.sound ? "✓" : "—"}
+            </button>
+            <button
+              onClick={() => {
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(
+                  new Blob([JSON.stringify(p)], { type: "application/json" }),
+                );
+                a.download = "crime-city.json";
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+              }}
+            >
+              Экспорт
+            </button>
+            <label>
+              Импорт
+              <input
+                type="file"
+                accept=".json"
+                hidden
+                onChange={async (e) => {
+                  try {
+                    const v = parse(await e.target.files![0].text());
+                    Object.assign(p, v);
+                    save();
+                    location.reload();
+                  } catch {
+                    g.toast("Ошибка сохранения");
+                  }
+                }}
+              />
+            </label>
+          </nav>
+        )}
+        {m !== "Меню" && (
+          <button className="back" onClick={() => g.menu("Меню")}>
+            Все разделы
+          </button>
+        )}
+      </article>
+    </aside>
+  );
+}
+function App() {
+  const ready = p.job >= 0;
+  return (
+    <>
+      <canvas id="world" />
+      <div className="stats" onClick={() => open("Навыки")}>
+        <div className="avatar">
+          <img src="./face.svg" />
+          <b>{level()}</b>
+        </div>
+        <div className="bars">
+          <strong>$ {p.money.toLocaleString("ru")}</strong>
+          <span>
+            <Heart fill="#ff4169" />
+            <i>
+              <u style={{ width: p.hp / (1 + 0.25 * p.skills[3]) + "%" }} />
+            </i>
+          </span>
+          <span>
+            <Shield fill="#48cafa" />
+            <i>
+              <u style={{ width: p.armor + "%", background: "#48cafa" }} />
+            </i>
+          </span>
+        </div>
+      </div>
+      <div className="stars">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <Star
+            key={i}
+            size={19}
+            fill={p.heat > i - 1 ? "gold" : "#25273d"}
+            color={p.heat > i - 1 ? "gold" : "#83849d"}
+          />
+        ))}
+      </div>
+      <button className="mission" onClick={() => open("Контракты")}>
+        <span>
+          <Package />
+        </span>
+        <div>
+          <b>{ready ? jobs[p.job] : "Новый контракт"}</b>
+          <small>
+            {p.active && [2, 8].includes(g.kind()) && p.job !== 12
+              ? "Держите прицел • целей " + g.mobs.filter((m) => !m.cop).length
+              : g.goal()}
+            {ready && !g.timed() && g.kind() !== 6 && !g.progress
+              ? " • $" + reward()
+              : ""}
+            {ready && g.timed() ? " • " + Math.ceil(p.left) + " с" : ""}
+            {g.progress > 0 ? " • " + g.progress.toFixed(1) + " c" : ""}
+            {g.kind() === 6 ? " • ♥ " + Math.ceil(p.ally) : ""}
+          </small>
+        </div>
+        <ChevronRight />
+      </button>
+      <button className="pause" onClick={() => open("Меню")}>
+        <Menu />
+      </button>
+      <button className="map" onClick={() => open("Карта")}>
+        <canvas width="240" height="240" id="mini" />
+        <b>N</b>
+        <small>{zones[district(p.x, p.y)]}</small>
+      </button>
+      <div
+        id="stick"
+        onPointerDown={(e) => {
+          stick = e.pointerId;
+          e.currentTarget.setPointerCapture(stick);
+          const r = e.currentTarget.getBoundingClientRect();
+          origin = [r.x + r.width / 2, r.y + r.height / 2];
+          drag(e);
+        }}
+        onPointerMove={drag}
+      >
+        <div
+          style={{
+            transform:
+              "translate(" + input.x * 38 + "px," + input.y * 38 + "px)",
+          }}
+        />
+      </div>
+      <div className="dock">
+        {titles.slice(0, 4).map((s, i) => {
+          const Icon = icons[i];
+          return (
+            <button key={s} onClick={() => open(s)}>
+              <Icon />
+              {s}
+            </button>
+          );
+        })}
+      </div>
+      <div className="actions">
+        <button className="exit" onClick={g.car}>
+          {p.drive ? <LogOut /> : <CarFront />}
+        </button>
+        <button
+          className="fire"
+          onPointerDown={(e) => {
+            fire = e.pointerId;
+            input.fire = true;
+            e.currentTarget.setPointerCapture(fire);
+          }}
+        >
+          {g.kind() === 3 && !p.drive ? <Hand /> : <Crosshair />}
+        </button>
+        <button
+          className="gun"
+          onClick={() => {
+            if (p.guns.length === 1) open("Арсенал");
+            else p.gun = p.guns[(p.guns.indexOf(p.gun) + 1) % p.guns.length];
+          }}
+        >
+          {guns[p.gun]}
+          <b>
+            {Math.min(g.mag, p.ammo)} / {p.ammo}
+          </b>
+        </button>
+      </div>
+      {p.drive && (
+        <div className="speed">
+          <CarFront size={17} /> {Math.round(g.speed * 0.4)} км/ч •{" "}
+          {Math.ceil(p.fuel)}%
+        </div>
+      )}
+      {g.panel === "Итоги" ? <Results /> : g.panel && <MenuPage />}
+      {performance.now() < g.until && <output>{g.notice}</output>}
+    </>
+  );
+}
+function drag(e: React.PointerEvent) {
+  if (stick !== e.pointerId) return;
+  const x = e.clientX - origin[0],
+    y = e.clientY - origin[1],
+    l = Math.max(42, Math.hypot(x, y));
+  input.x = x / l;
+  input.y = y / l;
+}
+function release(e: PointerEvent) {
+  if (e.pointerId === stick) {
+    stick = -1;
+    input.x = input.y = 0;
+  }
+  if (e.pointerId === fire) {
+    fire = -1;
+    input.fire = false;
+  }
+}
+window.onpointerup = window.onpointercancel = release;
+window.addEventListener("pointerdown", g.wake);
+window.onkeydown = (e) => {
+  g.wake();
+  if (e.repeat) return;
+  if (e.code === "Escape") g.menu(g.panel ? "" : "Меню");
+  else if (e.code === "KeyM") g.menu(g.panel ? "" : "Карта");
+  else if (!g.panel) {
+    input.keys.add(e.code);
+    if (e.code === "KeyE") g.car();
+  }
+};
+window.onkeyup = (e) => input.keys.delete(e.code);
+window.onpagehide = save;
+document.onvisibilitychange = () => {
+  if (document.hidden) g.menu(g.panel || "Меню");
+};
+setInterval(save, 3000);
+const root = createRoot(document.getElementById("root")!);
+let last = performance.now(),
+  ui = 0;
+function frame(t: number) {
+  g.tick(Math.min(0.035, (t - last) / 1000));
+  last = t;
+  if (t > ui) {
+    root.render(<App />);
+    ui = t + (g.panel ? 85 : 48);
+  }
+  const canvas = document.querySelector<HTMLCanvasElement>("#world");
+  if (canvas && !g.panel) draw(canvas, document.querySelector("#mini")!);
+  requestAnimationFrame(frame);
+}
+if (p.active) {
+  p.active = false;
+}
+requestAnimationFrame(frame);
+if (import.meta.env.PROD && "serviceWorker" in navigator)
+  navigator.serviceWorker.register("./sw.js", {scope: "./", updateViaCache: "none"});
