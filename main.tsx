@@ -1,3 +1,21 @@
+import { prestige, switchCareer } from "./data";
+import { Phone } from "./Phone";
+import {
+  enter,
+  inside,
+  service,
+  counter,
+  nearDoor,
+  venues,
+  venue,
+} from "./rooms";
+import { acts, storyZone, storyJob } from "./story";
+import { CrewPage } from "./CrewPage";
+import { owner } from "./crew";
+import { profit, market } from "./data";
+import { series, lengths, limits, locked, payout } from "./racing";
+import { parts, part, classes, chassis, capacity, hour, weather } from "./data";
+import { preview } from "./draw";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -26,6 +44,7 @@ import { draw } from "./draw";
 import {
   p,
   parse,
+  storageWarning,
   save,
   level,
   unlocked,
@@ -123,13 +142,13 @@ function Results() {
   const cost = fast ? carCost(index) : gunCost(index);
   const free = level() - 1 - p.skills.reduce((a, b) => a + b, 0);
   const skill = fast ? 1 : 0;
-  const story = j === p.story;
+  const story = j === storyJob(p.story) && p.story < 50;
   return (
     <aside>
       <article className="results">
         <header>
           <Trophy color="#ffcf39" />
-          <b>{jobs[job]} ✓</b>
+          <b>{g.result.race >= 0 ? series[g.result.race] : jobs[job]} ✓</b>
           <button aria-label="В город" onClick={() => g.menu()}>
             <X />
           </button>
@@ -219,11 +238,11 @@ function Results() {
         </p>
         <div className="next">
           <small>
-            {story ? names[j] + " • " : ""}
+            {story ? names[p.story] + " • " : ""}
             {zones[z]} • от ${reward(j, z)}
           </small>
           <b>{jobs[j]}</b>
-          <p>{story ? lines[j] : g.rules[j]}</p>
+          <p>{story ? lines[p.story] : g.rules[j]}</p>
           <button onClick={() => g.start(j, z, true)}>
             Начать <ChevronRight />
           </button>
@@ -237,7 +256,7 @@ function Results() {
 }
 function MenuPage() {
   const m = g.panel;
-  const chapter = Math.min(5, Math.floor(p.story / 4));
+  const chapter = storyZone(p.story);
   const pts = level() - 1 - p.skills.reduce((a, b) => a + b, 0);
   const achievements = [
     p.wins,
@@ -261,10 +280,58 @@ function MenuPage() {
             <X />
           </button>
         </header>
+        <Phone name={m} open={open} />
+        {m === "Выбор" && (
+          <>
+            <div className="wheel">
+              {p.guns.slice(-8).map((id, i) => (
+                <button
+                  key={id}
+                  style={{
+                    left:
+                      50 +
+                      36 *
+                        Math.sin(
+                          (i * 2 * Math.PI) / Math.min(8, p.guns.length),
+                        ) +
+                      "%",
+                    top:
+                      50 -
+                      36 *
+                        Math.cos(
+                          (i * 2 * Math.PI) / Math.min(8, p.guns.length),
+                        ) +
+                      "%",
+                  }}
+                  onClick={() => {
+                    p.gun = id;
+                    g.menu();
+                  }}
+                >
+                  {guns[id]}
+                </button>
+              ))}
+              <button
+                style={{ left: "50%", top: "50%" }}
+                onClick={() => {
+                  g.reload();
+                  g.menu();
+                }}
+              >
+                ↻ {g.mag}/12
+              </button>
+            </div>
+            <button className="back" onClick={() => open("Арсенал")}>
+              Весь арсенал
+            </button>
+          </>
+        )}
+        {m === "Команда" && <CrewPage />}
         {m === "Меню" && (
           <>
             <h1>
               CRIME <em>CITY</em>
+              <small>2.0 • THE UNDERWORLD UPDATE</small>
             </h1>
             <p>
               Ур. {level()} • {p.xp} XP • Репутация {p.rep} •{" "}
@@ -277,6 +344,8 @@ function MenuPage() {
                     : "Курьер"}
             </p>
             <nav>
+              <button onClick={() => open("Телефон")}>Телефон</button>
+              <button onClick={() => open("Команда")}>♛ Команда</button>
               {titles.map((s, i) => {
                 const Icon = icons[i];
                 return (
@@ -290,15 +359,44 @@ function MenuPage() {
             <p>
               WASD / стрелки — движение, E — машина, пробел — автоогонь или удар
               вблизи. M — карта, Esc — пауза. На телефоне удерживайте прицел для
-              огня или угона.
+              огня или угона. Shift — ручник, N — нитро, R — перезарядка. Для
+              наведения тяните прицел. Коснитесь спидометра для радио.
             </p>
           </>
         )}
         {m === "Сюжет" && (
           <div className="story">
+            <img
+              src="./face.svg"
+              style={{
+                width: 68,
+                borderRadius: 18,
+                filter: "hue-rotate(" + p.story * 48 + "deg)",
+              }}
+            />
+            <small>{acts[Math.floor(p.story / 10)]}</small>
             <h1>{names[p.story]}</h1>
             <p>{lines[p.story]}</p>
-            {p.story === 5 ? (
+            {[30, 40].includes(p.story) ? (
+              <>
+                <button
+                  onClick={() => {
+                    p.route = 1;
+                    g.menu();
+                  }}
+                >
+                  Довериться Мии • переговоры
+                </button>
+                <button
+                  onClick={() => {
+                    p.route = 2;
+                    g.menu();
+                  }}
+                >
+                  За Бруно • стычка
+                </button>
+              </>
+            ) : p.story === 5 ? (
               gangs.slice(0, 2).map((s) => (
                 <button
                   key={s}
@@ -317,8 +415,39 @@ function MenuPage() {
             )}
           </div>
         )}
+        {m === "Гонки" && (
+          <>
+            <p>
+              {zones[zone]} • {p.medals} побед • Элита открывает Apex
+            </p>
+            {series.map((n, i) => (
+              <Row
+                key={n}
+                title={n + " • $" + payout(i, zone)}
+                info={
+                  lengths[i] +
+                  " точек • " +
+                  limits[i] +
+                  " с" +
+                  (i === 2 ? " • 160 очков заноса" : "") +
+                  (p.records[zone * 7 + i]
+                    ? " • Рекорд " +
+                      (p.records[zone * 7 + i] / 1000).toFixed(2) +
+                      " с"
+                    : "")
+                }
+                locked={!!locked(i, zone)}
+                action={locked(i, zone) || "Старт"}
+                fn={() => g.enterRace(i, zone)}
+              />
+            ))}
+          </>
+        )}
         {(m === "Карта" || m === "Контракты") && (
           <>
+            <button className="raceLink" onClick={() => g.menu("Гонки")}>
+              ⚑ Гонки • {zones[zone]}
+            </button>
             <div className="grid">
               {zones.map((s, i) => (
                 <button
@@ -331,16 +460,16 @@ function MenuPage() {
                   <small>
                     {i > unlocked()
                       ? "Ур. " + (i * 3 + 1)
-                      : gangs[i] + " " + p.control[i] + "%"}
+                      : owner(i) + " " + p.control[i] + "%"}
                   </small>
                 </button>
               ))}
-              <i style={{ left: p.x / 43.2 + "%", top: p.y / 28.8 + "%" }}>●</i>
+              <i style={{ left: p.x / 43.2 + "%", top: p.y / 57.6 + "%" }}>●</i>
               {p.job >= 0 && g.kind() !== 4 && (
                 <i
                   style={{
                     left: p.target.x / 43.2 + "%",
-                    top: p.target.y / 28.8 + "%",
+                    top: p.target.y / 57.6 + "%",
                     color: "gold",
                   }}
                 >
@@ -360,20 +489,27 @@ function MenuPage() {
                 fn={() => g.menu()}
               />
             )}
-            {p.story === 20 && <p>Все главы пройдены • Eclipse в гараже</p>}
-            {p.story < 20 && (
+            {p.story === 50 && <p>Финал • {p.ending}</p>}
+            {p.story < 50 && (
               <Row
                 title={"Глава " + (p.story + 1) + " • " + names[p.story]}
-                info={jobs[p.story] + " / " + zones[chapter]}
+                info={jobs[storyJob(p.story)] + " / " + zones[chapter]}
                 locked={chapter > unlocked()}
                 action={
                   chapter > unlocked() ? "Ур. " + (chapter * 3 + 1) : "Сюжет"
                 }
-                fn={() => g.start(p.story, chapter)}
+                fn={() => g.start(storyJob(p.story), chapter)}
               />
             )}
+            <p>Улики в помещениях • {p.found.length}/12 для особого финала</p>
+            <Row
+              title="След на карте"
+              info="3–5 тайников • случайный маршрут на время"
+              action="Поиск"
+              fn={() => g.start(62, zone)}
+            />
             <p>Новый контракт заменяет текущий</p>
-            {jobs.map((s, i) => {
+            {jobs.slice(0, 32).map((s, i) => {
               let lock =
                 (i >= 20 &&
                   i - 20 > unlocked() * 2 + (p.props.includes(5) ? 2 : 0)) ||
@@ -393,8 +529,41 @@ function MenuPage() {
             })}
           </>
         )}
+        {m === "Тюнинг" && (
+          <>
+            <canvas
+              width={560}
+              height={170}
+              style={{ width: "100%" }}
+              ref={(el) => preview(el)}
+            />
+            <p>
+              {cars[p.car]} • {Math.round(topSpeed() * 0.4)} км/ч
+            </p>
+            <Row
+              title="Цвет кузова"
+              action="Сменить"
+              fn={() => (p.paint = (p.paint + 1) % 5)}
+            />
+            {parts.map((n, i) => (
+              <Row
+                key={n}
+                title={n + " " + part(i) + "/3"}
+                locked={part(i) >= 3}
+                cost={price((part(i) + 1) * 290)}
+                fn={() => p.upgrades[p.car * parts.length + i]++}
+              />
+            ))}
+          </>
+        )}
         {m === "Гараж" && (
           <>
+            <Row
+              title="Мастерская"
+              info={cars[p.car]}
+              action="Тюнинг"
+              fn={() => open("Тюнинг")}
+            />
             <Row
               title={cars[p.car] + " • " + Math.ceil(p.fuel) + "%"}
               locked={p.job === 29 && p.fuel > 0}
@@ -424,32 +593,49 @@ function MenuPage() {
               cost={price(320 * (1 + p.tune))}
               fn={() => p.tune++}
             />
+            {p.car !== 0 && p.car !== 59 && p.car !== 24 && (
+              <Row
+                title={cars[p.car]}
+                info="Возврат к Comet"
+                action={"Продать $" + Math.floor(carCost(p.car) * 0.5)}
+                fn={() => {
+                  p.money += Math.floor(carCost(p.car) * 0.5);
+                  p.cars = p.cars.filter((i) => i !== p.car);
+                  equipCar(0);
+                }}
+              />
+            )}
             {cars.map((s, i) => {
               const own = p.cars.includes(i),
                 lock =
                   !own &&
-                  (i === 24
-                    ? p.story < 20
-                    : i > 5 + level() && !p.props.includes(6));
+                  (i === 59
+                    ? p.medals < 1 ||
+                      !p.records.some((r, n) => n % 7 === 6 && r > 0)
+                    : i === 24
+                      ? p.story < 20
+                      : i > 5 + level() && !p.props.includes(6));
               return (
                 <Row
                   key={s}
                   icon={<CarFront color={colors[i % 5]} />}
                   title={s}
                   info={
-                    ["Компакт", "Мото", "Спорт", "Внедорожник"][i % 4] +
+                    classes[chassis(i)] +
                     " • " +
                     Math.round(topSpeed(i) * 0.4) +
                     " км/ч" +
                     " • груз " +
-                    [3, 1, 2, 6][i % 4]
+                    capacity(i)
                   }
                   locked={lock || p.car === i}
                   action={
                     lock
-                      ? i === 24
-                        ? "Финал"
-                        : "Ур. " + (i - 5)
+                      ? i === 59
+                        ? "Элита"
+                        : i === 24
+                          ? "Финал"
+                          : "Ур. " + (i - 5)
                       : p.car === i
                         ? "Выбрано"
                         : own
@@ -467,6 +653,13 @@ function MenuPage() {
         )}
         {m === "Арсенал" && (
           <>
+            <Row
+              title={guns[p.gun] + " • " + p.mods[p.gun] + "/5"}
+              info="Урон +8"
+              cost={price((p.mods[p.gun] + 1) * 320)}
+              locked={p.mods[p.gun] >= 5}
+              fn={() => p.mods[p.gun]++}
+            />
             <Row
               title="Аптечка"
               cost={price(60)}
@@ -494,7 +687,7 @@ function MenuPage() {
                   title={s}
                   info={
                     "Урон " +
-                    (24 + i * 2 + p.skills[0] * 7) +
+                    (24 + i * 2 + p.skills[0] * 7 + p.mods[i] * 8) +
                     " • темп " +
                     (1 + (i % 4))
                   }
@@ -515,12 +708,40 @@ function MenuPage() {
               Свободные очки • {pts} / Следующий уровень через{" "}
               {100 - (p.xp % 100)} XP
             </p>
+            {["Водитель", "Боец", "Предприниматель", "Лидер"].map((name, i) => {
+              const base = [1, 0, 8, 7][i],
+                opts = [
+                  ["Быстрый заряд", "Двойной дрифт"],
+                  ["Урон +15", "Броня за победу"],
+                  ["Доход +40%", "Скидка 14%"],
+                  ["Влияние +6", "Опыт +35"],
+                ][i];
+              return (
+                <div key={name}>
+                  <p>
+                    {name} • нужно {perks[base]} 2/4
+                  </p>
+                  <nav>
+                    {opts.map((o, n) => (
+                      <button
+                        key={o}
+                        className={p.talents[i] === n + 1 ? "on" : ""}
+                        disabled={p.skills[base] < 2}
+                        onClick={() => (p.talents[i] = n + 1)}
+                      >
+                        {o}
+                      </button>
+                    ))}
+                  </nav>
+                </div>
+              );
+            })}
             {perks.map((s, i) => (
               <Row
                 key={s}
                 title={s}
                 info={"◆".repeat(p.skills[i]) + "◇".repeat(4 - p.skills[i])}
-                locked={!pts || p.skills[i] >= 4}
+                locked={pts <= 0 || p.skills[i] >= 4}
                 action="+1"
                 fn={() => p.skills[i]++}
               />
@@ -529,7 +750,10 @@ function MenuPage() {
         )}
         {m === "Бизнес" && (
           <>
-            <p>Доход ${income()} / мин • до 4 часов вне игры</p>
+            <p>
+              Рынок {Math.round(market() * 100)}% • Доход ${income()} / мин • до
+              4 часов вне игры
+            </p>
             {p.props.includes(4) && (
               <Row
                 title={"Товар на складе • " + p.goods}
@@ -547,7 +771,7 @@ function MenuPage() {
                 title={s}
                 info={
                   "$" +
-                  (10 + i * 6) +
+                  profit(i) +
                   "/мин " +
                   ([
                     "",
@@ -559,10 +783,20 @@ function MenuPage() {
                     "Все авто",
                   ][i] || "")
                 }
-                action={p.props.includes(i) ? "Ваше" : ""}
-                locked={p.props.includes(i)}
-                cost={price(650 + i * i * 190)}
-                fn={() => p.props.push(i)}
+                action={
+                  p.props.includes(i)
+                    ? p.invest[i] === 4
+                      ? "Макс."
+                      : "↑ " + (p.invest[i] + 1) + " • $" + price((i + 1) * 200)
+                    : ""
+                }
+                locked={p.invest[i] >= 4}
+                cost={price(
+                  p.props.includes(i) ? (i + 1) * 200 : 650 + i * i * 190,
+                )}
+                fn={() =>
+                  p.props.includes(i) ? p.invest[i]++ : p.props.push(i)
+                }
               />
             ))}
           </>
@@ -597,6 +831,59 @@ function MenuPage() {
           )}
         {m === "Настройки" && (
           <nav>
+            <button onClick={() => (p.quality = (p.quality + 1) % 3)}>
+              Графика • {["Эко", "Средняя", "Высокая"][p.quality]}
+            </button>
+            <button onClick={() => (p.lefty = !p.lefty)}>
+              {p.lefty ? "Левая" : "Правая"} рука
+            </button>
+            {(
+              [
+                "shake",
+                "sensitivity",
+                "scale",
+                "opacity",
+                "aim",
+                "musicVol",
+                "sfxVol",
+              ] as const
+            ).map((k, i) => (
+              <label className="slider" key={k}>
+                {
+                  [
+                    "Тряска",
+                    "Чувствительность",
+                    "Размер кнопок",
+                    "Видимость",
+                    "Автоприцел",
+                    "Музыка",
+                    "Эффекты",
+                  ][i]
+                }{" "}
+                {p[k]}%
+                <input
+                  type="range"
+                  min={[0, 60, 80, 40, 0, 0, 0][i]}
+                  max={[100, 160, 120, 100, 100, 100, 100][i]}
+                  value={p[k]}
+                  onChange={(e) => (p[k] = +e.target.value)}
+                />
+              </label>
+            ))}
+            {prestige() ? (
+              <button onClick={() => switchCareer(0)}>Основная карьера</button>
+            ) : (
+              p.story === 50 && (
+                <>
+                  <button onClick={() => switchCareer(0)}>
+                    Престиж • Sprint
+                  </button>
+                  <button onClick={() => switchCareer(1)}>
+                    Престиж • $2500
+                  </button>
+                </>
+              )
+            )}
             <button onClick={() => (p.music = !p.music)}>
               Музыка {p.music ? "✓" : "—"}
             </button>
@@ -626,8 +913,7 @@ function MenuPage() {
                   try {
                     const v = parse(await e.target.files![0].text());
                     Object.assign(p, v);
-                    save();
-                    location.reload();
+                    if (save()) location.reload();
                   } catch {
                     g.toast("Ошибка сохранения");
                   }
@@ -650,6 +936,34 @@ function App() {
   return (
     <>
       <canvas id="world" />
+      {nearDoor() && !inside() && (
+        <button
+          className="door"
+          onClick={() => {
+            enter();
+            g.menu();
+          }}
+        >
+          Войти • {venues[nearDoor()!.type]}
+        </button>
+      )}
+      {inside() && (
+        <button
+          className="door"
+          onClick={() => {
+            if (counter()) {
+              const m = service();
+              p.room = -1;
+              open(m);
+            } else {
+              p.room = -1;
+              save();
+            }
+          }}
+        >
+          {counter() ? "Обратиться • " + service() : "Выйти • " + venue()}
+        </button>
+      )}
       <div className="stats" onClick={() => open("Навыки")}>
         <div className="avatar">
           <img src="./face.svg" />
@@ -672,7 +986,7 @@ function App() {
         </div>
       </div>
       <div className="stars">
-        {[1, 2, 3, 4, 5].map((i) => (
+        {[1, 2, 3, 4, 5, 6].map((i) => (
           <Star
             key={i}
             size={19}
@@ -686,15 +1000,37 @@ function App() {
           <Package />
         </span>
         <div>
-          <b>{ready ? jobs[p.job] : "Новый контракт"}</b>
+          <b>
+            {inside()
+              ? "Идите к стойке"
+              : p.race >= 0
+                ? series[p.race]
+                : ready
+                  ? jobs[p.job]
+                  : "Новый контракт"}
+          </b>
           <small>
-            {p.active && [2, 8].includes(g.kind()) && p.job !== 12
-              ? "Держите прицел • целей " + g.mobs.filter((m) => !m.cop).length
-              : g.goal()}
+            {p.job >= 32 && p.job < 62 ? p.phase + 1 + "/2 • " : ""}
+            {p.race >= 0
+              ? p.step
+                ? p.step +
+                  "/" +
+                  lengths[p.race] +
+                  " • " +
+                  p.raceTime.toFixed(1) +
+                  " c" +
+                  (p.race === 2 ? " • " + Math.floor(p.slide) + "/160" : "")
+                : "К старту на машине"
+              : p.active && [2, 8].includes(g.kind()) && p.job !== 12
+                ? "Держите прицел • целей " +
+                  g.mobs.filter((m) => !m.cop).length
+                : g.goal()}
             {ready && !g.timed() && g.kind() !== 6 && !g.progress
               ? " • $" + reward()
               : ""}
-            {ready && g.timed() ? " • " + Math.ceil(p.left) + " с" : ""}
+            {p.race < 0 && ready && g.timed()
+              ? " • " + Math.ceil(p.left) + " с"
+              : ""}
             {g.progress > 0 ? " • " + g.progress.toFixed(1) + " c" : ""}
             {g.kind() === 6 ? " • ♥ " + Math.ceil(p.ally) : ""}
           </small>
@@ -706,10 +1042,14 @@ function App() {
       </button>
       <button className="map" onClick={() => open("Карта")}>
         <canvas width="240" height="240" id="mini" />
-        <b>N</b>
+        <b>
+          {hour()}ч {["☾", "☂", "≋"][weather()]}
+        </b>
         <small>{zones[district(p.x, p.y)]}</small>
       </button>
       <div
+        style={{ opacity: p.opacity / 100, scale: p.scale / 100 }}
+        className={p.lefty ? "lefty" : ""}
         id="stick"
         onPointerDown={(e) => {
           stick = e.pointerId;
@@ -738,12 +1078,49 @@ function App() {
           );
         })}
       </div>
-      <div className="actions">
-        <button className="exit" onClick={g.car}>
+      <div
+        className={"actions " + (p.lefty ? "lefty" : "")}
+        style={{ opacity: p.opacity / 100, scale: p.scale / 100 }}
+      >
+        {p.drive &&
+          ["ShiftLeft", "KeyN"].map((key, i) => (
+            <button
+              key={key}
+              className={"pedal pedal" + i}
+              style={
+                i
+                  ? {
+                      background:
+                        "linear-gradient(90deg,#138db5 " +
+                        p.tank +
+                        "%,#15203d 0)",
+                    }
+                  : {}
+              }
+              onPointerDown={(e) => {
+                input.keys.add(key);
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onLostPointerCapture={() => input.keys.delete(key)}
+            >
+              {i ? "N₂O" : "DRIFT"}
+            </button>
+          ))}
+        <button
+          className="exit"
+          onClick={() => (inside() ? (p.room = -1) : g.car())}
+        >
           {p.drive ? <LogOut /> : <CarFront />}
         </button>
         <button
           className="fire"
+          onPointerMove={(e) => {
+            if (fire === e.pointerId) {
+              const r = e.currentTarget.getBoundingClientRect();
+              g.aimStick.x = e.clientX - r.left - r.width / 2;
+              g.aimStick.y = e.clientY - r.top - r.height / 2;
+            }
+          }}
           onPointerDown={(e) => {
             fire = e.pointerId;
             input.fire = true;
@@ -754,9 +1131,13 @@ function App() {
         </button>
         <button
           className="gun"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            g.reload();
+          }}
           onClick={() => {
             if (p.guns.length === 1) open("Арсенал");
-            else p.gun = p.guns[(p.guns.indexOf(p.gun) + 1) % p.guns.length];
+            else open("Выбор");
           }}
         >
           {guns[p.gun]}
@@ -766,12 +1147,14 @@ function App() {
         </button>
       </div>
       {p.drive && (
-        <div className="speed">
+        <div className="speed" onClick={() => open("Радио")}>
+          ♫
           <CarFront size={17} /> {Math.round(g.speed * 0.4)} км/ч •{" "}
           {Math.ceil(p.fuel)}%
         </div>
       )}
       {g.panel === "Итоги" ? <Results /> : g.panel && <MenuPage />}
+      {storageWarning && <output>{storageWarning}</output>}
       {performance.now() < g.until && <output>{g.notice}</output>}
     </>
   );
@@ -780,7 +1163,7 @@ function drag(e: React.PointerEvent) {
   if (stick !== e.pointerId) return;
   const x = e.clientX - origin[0],
     y = e.clientY - origin[1],
-    l = Math.max(42, Math.hypot(x, y));
+    l = Math.max((42 * p.scale) / p.sensitivity, Math.hypot(x, y));
   input.x = x / l;
   input.y = y / l;
 }
@@ -791,6 +1174,7 @@ function release(e: PointerEvent) {
   }
   if (e.pointerId === fire) {
     fire = -1;
+    g.aimStick.x = g.aimStick.y = 0;
     input.fire = false;
   }
 }
@@ -798,16 +1182,22 @@ window.onpointerup = window.onpointercancel = release;
 window.addEventListener("pointerdown", g.wake);
 window.onkeydown = (e) => {
   g.wake();
+  if (e.target instanceof HTMLInputElement) return;
   if (e.repeat) return;
   if (e.code === "Escape") g.menu(g.panel ? "" : "Меню");
   else if (e.code === "KeyM") g.menu(g.panel ? "" : "Карта");
   else if (!g.panel) {
     input.keys.add(e.code);
-    if (e.code === "KeyE") g.car();
+    if (e.code === "KeyR") g.reload();
+    if (e.code === "KeyE") {
+      if (inside()) p.room = -1;
+      else if (nearDoor()) enter();
+      else g.car();
+    }
   }
 };
 window.onkeyup = (e) => input.keys.delete(e.code);
-window.onpagehide = save;
+window.onpagehide = () => g.menu(g.panel || "Меню");
 document.onvisibilitychange = () => {
   if (document.hidden) g.menu(g.panel || "Меню");
 };
@@ -816,7 +1206,15 @@ const root = createRoot(document.getElementById("root")!);
 let last = performance.now(),
   ui = 0;
 function frame(t: number) {
-  g.tick(Math.min(0.035, (t - last) / 1000));
+  if (p.quality === 0 && t - last < 31) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  let dt = Math.min(0.08, (t - last) / 1000);
+  while (dt > 0) {
+    g.tick(Math.min(0.02, dt));
+    dt -= 0.02;
+  }
   last = t;
   if (t > ui) {
     root.render(<App />);
@@ -831,4 +1229,7 @@ if (p.active) {
 }
 requestAnimationFrame(frame);
 if (import.meta.env.PROD && "serviceWorker" in navigator)
-  navigator.serviceWorker.register("./sw.js", {scope: "./", updateViaCache: "none"});
+  navigator.serviceWorker.register("./sw.js", {
+    scope: "./",
+    updateViaCache: "none",
+  });

@@ -11,7 +11,10 @@ const assert = require("node:assert");
     p.on("pageerror", console.error);
     const site = process.env.GAME_URL ?? "http://localhost:4173/";
     await p.goto(site);
-    assert.equal(await p.evaluate(async () => (await navigator.serviceWorker.ready).scope), site);
+    assert.equal(
+      await p.evaluate(async () => (await navigator.serviceWorker.ready).scope),
+      site,
+    );
     assert(await p.evaluate(async () => (await caches.keys()).length > 0));
     for (let [width, height] of [
       [390, 844],
@@ -51,7 +54,7 @@ const assert = require("node:assert");
     await p.waitForTimeout(600);
 
     await p.locator(".pause").click();
-    const read = () => p.evaluate(() => JSON.parse(localStorage.city));
+    const read = () => p.evaluate(() => JSON.parse(localStorage.city2));
     let a = await read();
     assert.equal(a.step, 1);
     console.log("Touch pickup OK", a.y);
@@ -111,7 +114,7 @@ const assert = require("node:assert");
     await p.getByText("Экспорт").click();
     let file = await (await download).path();
     await p.evaluate(() => localStorage.clear());
-    await p.locator("input").setInputFiles(file);
+    await p.locator("input[type=file]").setInputFiles(file);
     await p.waitForTimeout(650);
     assert.equal((await read()).money, before - 95);
     await p.evaluate(() => navigator.serviceWorker.ready.then(() => true));
