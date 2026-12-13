@@ -1,3 +1,4 @@
+import { particles } from "./effects";
 import { p, colors, clamp, district, dist, type Point } from "./data";
 import * as g from "./engine";
 let c: CanvasRenderingContext2D;
@@ -41,6 +42,7 @@ function block(i: number, j: number) {
   if (cache.has(key)) return cache.get(key)!;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 480;
+  if (cache.size >= 30) cache.delete(cache.keys().next().value!);
   cache.set(key, canvas);
   const old = c;
   c = canvas.getContext("2d")!;
@@ -155,6 +157,21 @@ function block(i: number, j: number) {
     glow(x, 80, 85, "#ffb86872");
     dot(x, 80, 5, "#fff6bb");
   }
+  for (const x of [115, 365]) {
+    R(x - 8, 367, 24, 9, "#17192a");
+    R(x - 8, 364, 24, 6, "#a0786b");
+    R(x - 8, 366, 24, 1, "#e6a079");
+    R(x - 5, 376, 4, 4, "#272741");
+    R(x + 10, 376, 4, 4, "#272741");
+    for (let n = 0; n < 40; n++)
+      R(
+        x - 55 + Math.sin(n * 17) * 20,
+        392 + n * 2,
+        4 + (n % 14),
+        1,
+        neon + "25",
+      );
+  }
   c = old;
   return canvas;
 }
@@ -169,7 +186,23 @@ function vehicle(
   c.save();
   c.translate(x, y);
   c.rotate(a);
-  if (bike) c.scale(0.8, 0.55);
+  if (bike) {
+    for (const x of [-27, 25]) {
+      R(x - 13, -6, 26, 12, "#080c19");
+      R(x - 11, -3, 20, 2, "#626880");
+    }
+    R(-25, -8, 50, 16, col);
+    R(-16, -7, 26, 14, "#201b32");
+    R(15, -15, 4, 30, "#a1b7c8");
+    dot(0, 0, 11, "#181831");
+    dot(2, 0, 8, col);
+    R(6, -6, 3, 12, "#71efff");
+    glow(34, 0, 36, "#fff6b38a");
+    R(25, -5, 4, 10, "#fffaba");
+    glow(-31, 0, 22, "#ff145fba");
+    c.restore();
+    return;
+  }
   if (hero && p.car % 4 === 3) c.scale(1.09, 1.22);
   if (hero && p.car % 4 === 2) c.scale(1.16, 0.96);
   if (hero) {
@@ -208,6 +241,17 @@ function vehicle(
   }
   R(-32, -18, 4, 36, "#161729");
   R(-32, -17, 2, 34, col);
+  for (const y of [-18, 16]) {
+    R(8, y - 1, 5, 4, col);
+    R(-24, y, 46, 2, "#13193877");
+    R(-9, y, 6, 1, "#fff6cc");
+  }
+  R(19, -12, 12, 2, "#fff9");
+  R(19, 10, 12, 2, "#12153166");
+  if (hero && p.fuel < 70) {
+    for (let i = 0; i < (100 - p.fuel) / 6; i++)
+      R(20 + (i % 8), -9 + (i % 16), 3, 2, i % 2 ? "#362845" : "#a1695d");
+  }
   if (hero && p.tune > 0) {
     R(-12, -5, 17, 4, "#191a32");
     R(-12, 1, 17, 4, "#191a32");
@@ -219,17 +263,45 @@ function man(x: number, y: number, col: string, a = 0) {
   c.translate(x, y);
   c.rotate(a);
   dot(1, 4, 14, "#08091c88");
+  const player = x === p.x && y === p.y;
+  const stride =
+    player && g.speed < 10
+      ? 0
+      : Math.sin(performance.now() / (player ? 68 : 128) + x * 0.01) * 7;
+  for (const side of [-1, 1]) {
+    R(-6 + side * stride, side * 6 - 3, 11, 6, "#141534");
+    R(3 + side * stride, side * 6 - 3, 3, 6, "#dde1ea");
+    const arm = player && g.input?.fire ? 10 : -side * stride;
+    R(arm - 6, side * 12 - 3, 13, 6, col);
+    R(arm + 6, side * 12 - 2, 4, 4, "#dc9175");
+  }
   R(-8, -12, 15, 24, col);
   R(-6, -8, 14, 16, "#c48573");
   R(-7, -8, 11, 16, "#150f29");
   R(5, -7, 3, 14, "#11152a");
   c.restore();
 }
+let cx = p.x,
+  cy = p.y,
+  zoom = 1,
+  lastDraw = 0;
 export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
   const w = innerWidth,
     h = innerHeight,
-    dpr = Math.min(devicePixelRatio, 1.5),
-    s = clamp(w / 1080, 0.72, 1.35) * (1 - g.speed / 2700);
+    dpr = Math.min(devicePixelRatio, [1, 1.25, 1.65][p.quality]),
+    now = performance.now(),
+    dt = Math.min(0.06, (now - lastDraw) / 1000),
+    ease = 1 - Math.exp(-dt * 9);
+  lastDraw = now;
+  if (Math.hypot(p.x - cx, p.y - cy) > 280) {
+    cx = p.x;
+    cy = p.y;
+  }
+  cx += (p.x + Math.cos(p.a) * g.speed * 0.17 - cx) * ease;
+  cy += (p.y + Math.sin(p.a) * g.speed * 0.17 - cy) * ease;
+  zoom += (1 - g.speed / 2700 - zoom) * ease;
+  const shake = Math.max(0, g.flash) * p.shake * 0.65;
+  const s = clamp(w / 1080, 0.72, 1.35) * zoom;
   if (
     canvas.width !== Math.round(w * dpr) ||
     canvas.height !== Math.round(h * dpr)
@@ -242,7 +314,10 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
   R(0, 0, w, h, "#101830");
   c.translate(w / 2, h * 0.54);
   c.scale(s, s);
-  c.translate(-p.x, -p.y);
+  c.translate(
+    -cx + shake * (Math.random() - 0.5),
+    -cy + shake * (Math.random() - 0.5),
+  );
   for (let i = 0; i < 9; i++)
     for (let j = 0; j < 6; j++) {
       if (
@@ -254,7 +329,13 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
       if (district(i * 480, j * 480) > Math.floor(p.xp / 300))
         R(i * 480, j * 480, 480, 480, "#0b0925ad");
     }
+  particles(c, dt, true);
   for (const a of g.traffic) {
+    if (
+      Math.abs(a.x - cx) > (w / s) * 0.5 + 130 ||
+      Math.abs(a.y - cy) > (h / s) * 0.55 + 130
+    )
+      continue;
     const x = a.x + (a.v ? (a.ped ? 70 : 0) : 0),
       y = a.y + (!a.v ? (a.ped ? 70 : 0) : 0);
     if (a.ped) man(x, y, colors[a.id % 5]);
@@ -305,6 +386,8 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
     dot(p.x, p.y - 21, 4, "#ffe543");
   }
   for (const b of g.shots) dot(b.x, b.y, 5, b.enemy ? "#ff4979" : "#fff79f");
+  particles(c, dt, false);
+  if (g.muzzle > 0) glow(p.x, p.y, 95, "#ffd96677");
   function marker(o: Point, color: string, label: string) {
     const dx = o.x - p.x,
       dy = o.y - p.y,

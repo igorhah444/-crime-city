@@ -1,3 +1,4 @@
+import { burst } from "./effects";
 import {
   p,
   save,
@@ -91,7 +92,8 @@ export const traffic = Array.from({ length: 220 }, (_, i) => ({
 export let speed = 0,
   progress = 0,
   mag = 12,
-  flash = 0;
+  flash = 0,
+  muzzle = 0;
 let delay = 0,
   spawnTimer = 0,
   eventTimer = 8,
@@ -313,6 +315,7 @@ function hurt(n: number) {
   p.clean = false;
   hit = 0.42;
   flash = 0.2;
+  burst(p, "#ffb835", 20);
   beep(90, 0.2);
   if (p.drive) {
     p.fuel = Math.max(
@@ -343,6 +346,12 @@ function hurt(n: number) {
 }
 function shoot(a: Point, b: Point, enemy = false) {
   const angle = Math.atan2(b.y - a.y, b.x - a.x);
+  if (!enemy) muzzle = 0.09;
+  burst(
+    { x: a.x + Math.cos(angle) * 20, y: a.y + Math.sin(angle) * 20 },
+    "#fffab0",
+    4,
+  );
   shots.push({
     x: a.x,
     y: a.y,
@@ -510,6 +519,8 @@ export function tick(dt: number) {
   hit -= dt;
   delay -= dt;
   flash -= dt;
+  muzzle -= dt;
+  if (p.drive && p.fuel < 45 && Math.random() < dt * 12) burst(p, "smoke", 2);
   spawnTimer -= dt;
   const key = (a: string, b: string) =>
     +(input.keys.has(a) || input.keys.has(b));
@@ -645,6 +656,7 @@ export function tick(dt: number) {
     } else
       for (const m of mobs)
         if (dist(b, m) < 21) {
+          burst(m, "#ff5d83");
           m.hp -= b.dmg;
           if (m.hp > 0) pop(m, "−" + b.dmg);
           b.life = 0;

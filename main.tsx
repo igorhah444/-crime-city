@@ -26,6 +26,7 @@ import { draw } from "./draw";
 import {
   p,
   parse,
+  storageWarning,
   save,
   level,
   unlocked,
@@ -597,6 +598,34 @@ function MenuPage() {
           )}
         {m === "Настройки" && (
           <nav>
+            <button onClick={() => (p.quality = (p.quality + 1) % 3)}>
+              Графика • {["Эко", "Средняя", "Высокая"][p.quality]}
+            </button>
+            <button onClick={() => (p.lefty = !p.lefty)}>
+              {p.lefty ? "Левая" : "Правая"} рука
+            </button>
+            {(["shake", "sensitivity", "scale", "opacity"] as const).map(
+              (k, i) => (
+                <label className="slider" key={k}>
+                  {
+                    [
+                      "Тряска",
+                      "Чувствительность",
+                      "Размер кнопок",
+                      "Видимость",
+                    ][i]
+                  }{" "}
+                  {p[k]}%
+                  <input
+                    type="range"
+                    min={[0, 60, 80, 40][i]}
+                    max={[100, 160, 120, 100][i]}
+                    value={p[k]}
+                    onChange={(e) => (p[k] = +e.target.value)}
+                  />
+                </label>
+              ),
+            )}
             <button onClick={() => (p.music = !p.music)}>
               Музыка {p.music ? "✓" : "—"}
             </button>
@@ -626,8 +655,7 @@ function MenuPage() {
                   try {
                     const v = parse(await e.target.files![0].text());
                     Object.assign(p, v);
-                    save();
-                    location.reload();
+                    if (save()) location.reload();
                   } catch {
                     g.toast("Ошибка сохранения");
                   }
@@ -710,6 +738,8 @@ function App() {
         <small>{zones[district(p.x, p.y)]}</small>
       </button>
       <div
+        style={{ opacity: p.opacity / 100, scale: p.scale / 100 }}
+        className={p.lefty ? "lefty" : ""}
         id="stick"
         onPointerDown={(e) => {
           stick = e.pointerId;
@@ -738,7 +768,10 @@ function App() {
           );
         })}
       </div>
-      <div className="actions">
+      <div
+        className={"actions " + (p.lefty ? "lefty" : "")}
+        style={{ opacity: p.opacity / 100, scale: p.scale / 100 }}
+      >
         <button className="exit" onClick={g.car}>
           {p.drive ? <LogOut /> : <CarFront />}
         </button>
@@ -772,6 +805,7 @@ function App() {
         </div>
       )}
       {g.panel === "Итоги" ? <Results /> : g.panel && <MenuPage />}
+      {storageWarning && <output>{storageWarning}</output>}
       {performance.now() < g.until && <output>{g.notice}</output>}
     </>
   );
@@ -780,7 +814,7 @@ function drag(e: React.PointerEvent) {
   if (stick !== e.pointerId) return;
   const x = e.clientX - origin[0],
     y = e.clientY - origin[1],
-    l = Math.max(42, Math.hypot(x, y));
+    l = Math.max((42 * p.scale) / p.sensitivity, Math.hypot(x, y));
   input.x = x / l;
   input.y = y / l;
 }
@@ -816,7 +850,15 @@ const root = createRoot(document.getElementById("root")!);
 let last = performance.now(),
   ui = 0;
 function frame(t: number) {
-  g.tick(Math.min(0.035, (t - last) / 1000));
+  if (p.quality === 0 && t - last < 31) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  let dt = Math.min(0.08, (t - last) / 1000);
+  while (dt > 0) {
+    g.tick(Math.min(0.02, dt));
+    dt -= 0.02;
+  }
   last = t;
   if (t > ui) {
     root.render(<App />);
@@ -831,4 +873,7 @@ if (p.active) {
 }
 requestAnimationFrame(frame);
 if (import.meta.env.PROD && "serviceWorker" in navigator)
-  navigator.serviceWorker.register("./sw.js", {scope: "./", updateViaCache: "none"});
+  navigator.serviceWorker.register("./sw.js", {
+    scope: "./",
+    updateViaCache: "none",
+  });

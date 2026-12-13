@@ -61,6 +61,16 @@ export const district = (x: number, y: number) =>
 export type Point = { x: number; y: number };
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const fresh = () => ({
+  schema: 2,
+  quality: 2,
+  shake: 40,
+  lefty: false,
+  scale: 100,
+  opacity: 92,
+  sensitivity: 100,
+  aim: 85,
+  musicVol: 65,
+  sfxVol: 80,
   x: 480,
   y: 636,
   a: -Math.PI / 2,
@@ -108,6 +118,34 @@ export function parse(raw: string) {
   const v = JSON.parse(raw),
     base = fresh();
   if (v.clean === undefined) v.clean = false;
+  if (v.schema == null) {
+    for (const k of [
+      "schema",
+      "quality",
+      "shake",
+      "lefty",
+      "scale",
+      "opacity",
+      "sensitivity",
+      "aim",
+      "musicVol",
+      "sfxVol",
+    ])
+      v[k] = base[k as keyof typeof base];
+  }
+  if (
+    v.schema !== 2 ||
+    v.money < 0 ||
+    v.xp < 0 ||
+    v.quality < 0 ||
+    v.quality > 2 ||
+    !Number.isInteger(v.quality) ||
+    v.scale < 70 ||
+    v.scale > 130 ||
+    v.story < 0 ||
+    !Number.isInteger(v.story)
+  )
+    throw Error("save");
   for (const [k, val] of Object.entries(base)) {
     const a = v[k];
     if (
@@ -138,18 +176,53 @@ export function parse(raw: string) {
     throw Error();
   return v as ReturnType<typeof fresh>;
 }
+export let storageWarning = "";
+export function restore(store: Storage) {
+  for (const key of ["city2", "city2_prev", "city"]) {
+    const raw = store.getItem(key);
+    if (!raw) continue;
+    try {
+      const data = parse(raw);
+      if (key === "city" && !store.getItem("city_v1_backup"))
+        store.setItem("city_v1_backup", raw);
+      return data;
+    } catch {
+      if (!store.getItem(key + "_damaged"))
+        store.setItem(key + "_damaged", raw);
+      storageWarning = "Повреждённые данные сохранены отдельно";
+    }
+  }
+  return fresh();
+}
 export const p = (() => {
   try {
-    return parse(localStorage.city);
+    return restore(localStorage);
   } catch {
+    storageWarning = "Хранилище недоступно";
     return fresh();
   }
 })();
-export const save = () => {
+export function save() {
   try {
-    localStorage.city = JSON.stringify(p);
-  } catch {}
-};
+    const next = JSON.stringify(p);
+    parse(next);
+    const old = localStorage.city2;
+    if (old === next) return true;
+    if (old) {
+      let valid = false;
+      try {
+        parse(old);
+        valid = true;
+      } catch {}
+      if (valid) localStorage.city2_prev = old;
+    }
+    localStorage.city2 = next;
+    return true;
+  } catch {
+    storageWarning = "Не удалось сохранить игру";
+    return false;
+  }
+}
 export const level = () => 1 + Math.floor(p.xp / 100),
   unlocked = () => Math.min(5, Math.floor((level() - 1) / 3));
 export const income = () =>

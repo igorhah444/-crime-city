@@ -686,3 +686,35 @@ output {
     font-size: 12px;
   }
 }
+.slider {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  touch-action: pan-y;
+}
+.slider input {
+  accent-color: var(--gold);
+  touch-action: none;
+}
+#stick.lefty {
+  left: auto;
+  right: max(22px, env(safe-area-inset-right));
+}
+.actions.lefty {
+  right: auto;
+  left: max(18px, env(safe-area-inset-left));
+}
+@media (orientation: landscape) {
+  #stick:not(.lefty),
+  .stats {
+    left: max(20px, env(safe-area-inset-left));
+  }
+  .actions:not(.lefty),
+  .map {
+    right: max(20px, env(safe-area-inset-right));
+  }
+}
+output {
+  animation: show 0.18s ease-out;
+}
