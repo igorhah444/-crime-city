@@ -96,6 +96,11 @@ export const guns =
   "Искра Блиц Гром Рой Пульсар Луч Шторм Факел Колибри Буря Вулкан Скат Молния Оса Орбита Тайфун Кварц Лазер Разряд Зенит".split(
     " ",
   );
+guns.push(
+  ..."Эхо Дельта Спектр Радуга Метеор Полюс Квазар Альфа Солнце Каскад Луна Оникс Азимут Бета Призма Тень Драйв Атом Пиксель Сияние".split(
+    " ",
+  ),
+);
 export const properties =
   "Гараж|Квартира|Мастерская|Магазин|Склад|Клуб|Автосалон|Офис|Подполье|Отель|Супермаркет|Верфь|Казино|Банк|Башня".split(
     "|",
@@ -113,6 +118,12 @@ export type Point = { x: number; y: number };
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const fresh = () => ({
   schema: 2,
+  race: -1,
+  raceTime: 0,
+  slide: 0,
+  medals: 0,
+  records: Array(84).fill(0) as number[],
+  mods: Array(40).fill(0) as number[],
   clock: 0,
   tank: 100,
   upgrades: Array(60 * parts.length).fill(0) as number[],
@@ -212,6 +223,11 @@ export function parse(raw: string) {
   }
   if (
     v.schema !== 2 ||
+    v.race < -1 ||
+    v.race > 6 ||
+    !Number.isInteger(v.race) ||
+    v.cars.some?.((i: number) => !cars[i]) ||
+    v.guns.some?.((i: number) => !guns[i]) ||
     v.money < 0 ||
     v.xp < 0 ||
     v.quality < 0 ||

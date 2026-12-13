@@ -1,3 +1,4 @@
+import { series, lengths, limits, locked, payout } from "./racing";
 import { parts, part, classes, chassis, capacity, hour, weather } from "./data";
 import { preview } from "./draw";
 import React from "react";
@@ -320,8 +321,39 @@ function MenuPage() {
             )}
           </div>
         )}
+        {m === "Гонки" && (
+          <>
+            <p>
+              {zones[zone]} • {p.medals} побед • Элита открывает Apex
+            </p>
+            {series.map((n, i) => (
+              <Row
+                key={n}
+                title={n + " • $" + payout(i, zone)}
+                info={
+                  lengths[i] +
+                  " точек • " +
+                  limits[i] +
+                  " с" +
+                  (i === 2 ? " • 160 очков заноса" : "") +
+                  (p.records[zone * 7 + i]
+                    ? " • Рекорд " +
+                      (p.records[zone * 7 + i] / 1000).toFixed(2) +
+                      " с"
+                    : "")
+                }
+                locked={!!locked(i, zone)}
+                action={locked(i, zone) || "Старт"}
+                fn={() => g.enterRace(i, zone)}
+              />
+            ))}
+          </>
+        )}
         {(m === "Карта" || m === "Контракты") && (
           <>
+            <button className="raceLink" onClick={() => g.menu("Гонки")}>
+              ⚑ Гонки • {zones[zone]}
+            </button>
             <div className="grid">
               {zones.map((s, i) => (
                 <button
@@ -464,9 +496,12 @@ function MenuPage() {
               const own = p.cars.includes(i),
                 lock =
                   !own &&
-                  (i === 24
-                    ? p.story < 20
-                    : i > 5 + level() && !p.props.includes(6));
+                  (i === 59
+                    ? p.medals < 1 ||
+                      !p.records.some((r, n) => n % 7 === 6 && r > 0)
+                    : i === 24
+                      ? p.story < 20
+                      : i > 5 + level() && !p.props.includes(6));
               return (
                 <Row
                   key={s}
@@ -483,9 +518,11 @@ function MenuPage() {
                   locked={lock || p.car === i}
                   action={
                     lock
-                      ? i === 24
-                        ? "Финал"
-                        : "Ур. " + (i - 5)
+                      ? i === 59
+                        ? "Элита"
+                        : i === 24
+                          ? "Финал"
+                          : "Ур. " + (i - 5)
                       : p.car === i
                         ? "Выбрано"
                         : own
@@ -503,6 +540,13 @@ function MenuPage() {
         )}
         {m === "Арсенал" && (
           <>
+            <Row
+              title={guns[p.gun] + " • " + p.mods[p.gun] + "/5"}
+              info="Урон +8"
+              cost={price((p.mods[p.gun] + 1) * 320)}
+              locked={p.mods[p.gun] >= 5}
+              fn={() => p.mods[p.gun]++}
+            />
             <Row
               title="Аптечка"
               cost={price(60)}
@@ -530,7 +574,7 @@ function MenuPage() {
                   title={s}
                   info={
                     "Урон " +
-                    (24 + i * 2 + p.skills[0] * 7) +
+                    (24 + i * 2 + p.skills[0] * 7 + p.mods[i] * 8) +
                     " • темп " +
                     (1 + (i % 4))
                   }
@@ -639,28 +683,39 @@ function MenuPage() {
             <button onClick={() => (p.lefty = !p.lefty)}>
               {p.lefty ? "Левая" : "Правая"} рука
             </button>
-            {(["shake", "sensitivity", "scale", "opacity"] as const).map(
-              (k, i) => (
-                <label className="slider" key={k}>
-                  {
-                    [
-                      "Тряска",
-                      "Чувствительность",
-                      "Размер кнопок",
-                      "Видимость",
-                    ][i]
-                  }{" "}
-                  {p[k]}%
-                  <input
-                    type="range"
-                    min={[0, 60, 80, 40][i]}
-                    max={[100, 160, 120, 100][i]}
-                    value={p[k]}
-                    onChange={(e) => (p[k] = +e.target.value)}
-                  />
-                </label>
-              ),
-            )}
+            {(
+              [
+                "shake",
+                "sensitivity",
+                "scale",
+                "opacity",
+                "aim",
+                "musicVol",
+                "sfxVol",
+              ] as const
+            ).map((k, i) => (
+              <label className="slider" key={k}>
+                {
+                  [
+                    "Тряска",
+                    "Чувствительность",
+                    "Размер кнопок",
+                    "Видимость",
+                    "Автоприцел",
+                    "Музыка",
+                    "Эффекты",
+                  ][i]
+                }{" "}
+                {p[k]}%
+                <input
+                  type="range"
+                  min={[0, 60, 80, 40, 0, 0, 0][i]}
+                  max={[100, 160, 120, 100, 100, 100, 100][i]}
+                  value={p[k]}
+                  onChange={(e) => (p[k] = +e.target.value)}
+                />
+              </label>
+            ))}
             <button onClick={() => (p.music = !p.music)}>
               Музыка {p.music ? "✓" : "—"}
             </button>
@@ -735,7 +790,7 @@ function App() {
         </div>
       </div>
       <div className="stars">
-        {[1, 2, 3, 4, 5].map((i) => (
+        {[1, 2, 3, 4, 5, 6].map((i) => (
           <Star
             key={i}
             size={19}
@@ -749,15 +804,34 @@ function App() {
           <Package />
         </span>
         <div>
-          <b>{ready ? jobs[p.job] : "Новый контракт"}</b>
+          <b>
+            {p.race >= 0
+              ? series[p.race]
+              : ready
+                ? jobs[p.job]
+                : "Новый контракт"}
+          </b>
           <small>
-            {p.active && [2, 8].includes(g.kind()) && p.job !== 12
-              ? "Держите прицел • целей " + g.mobs.filter((m) => !m.cop).length
-              : g.goal()}
+            {p.race >= 0
+              ? p.step
+                ? p.step +
+                  "/" +
+                  lengths[p.race] +
+                  " • " +
+                  p.raceTime.toFixed(1) +
+                  " c" +
+                  (p.race === 2 ? " • " + Math.floor(p.slide) + "/160" : "")
+                : "К старту на машине"
+              : p.active && [2, 8].includes(g.kind()) && p.job !== 12
+                ? "Держите прицел • целей " +
+                  g.mobs.filter((m) => !m.cop).length
+                : g.goal()}
             {ready && !g.timed() && g.kind() !== 6 && !g.progress
               ? " • $" + reward()
               : ""}
-            {ready && g.timed() ? " • " + Math.ceil(p.left) + " с" : ""}
+            {p.race < 0 && ready && g.timed()
+              ? " • " + Math.ceil(p.left) + " с"
+              : ""}
             {g.progress > 0 ? " • " + g.progress.toFixed(1) + " c" : ""}
             {g.kind() === 6 ? " • ♥ " + Math.ceil(p.ally) : ""}
           </small>
@@ -838,6 +912,13 @@ function App() {
         </button>
         <button
           className="fire"
+          onPointerMove={(e) => {
+            if (fire === e.pointerId) {
+              const r = e.currentTarget.getBoundingClientRect();
+              g.aimStick.x = e.clientX - r.left - r.width / 2;
+              g.aimStick.y = e.clientY - r.top - r.height / 2;
+            }
+          }}
           onPointerDown={(e) => {
             fire = e.pointerId;
             input.fire = true;
@@ -848,6 +929,10 @@ function App() {
         </button>
         <button
           className="gun"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            g.reload();
+          }}
           onClick={() => {
             if (p.guns.length === 1) open("Арсенал");
             else p.gun = p.guns[(p.guns.indexOf(p.gun) + 1) % p.guns.length];
@@ -886,6 +971,7 @@ function release(e: PointerEvent) {
   }
   if (e.pointerId === fire) {
     fire = -1;
+    g.aimStick.x = g.aimStick.y = 0;
     input.fire = false;
   }
 }
@@ -898,6 +984,7 @@ window.onkeydown = (e) => {
   else if (e.code === "KeyM") g.menu(g.panel ? "" : "Карта");
   else if (!g.panel) {
     input.keys.add(e.code);
+    if (e.code === "KeyR") g.reload();
     if (e.code === "KeyE") g.car();
   }
 };

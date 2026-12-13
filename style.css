@@ -750,3 +750,9 @@ output {
     top: 63px;
   }
 }
+.raceLink {
+  width: 100%;
+  margin-bottom: 10px;
+  background: #ffca3a;
+  color: #16152c;
+}

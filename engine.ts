@@ -1,3 +1,4 @@
+import { grid, raceTick, payout, series, limits, lengths } from "./racing";
 import { chassis, part, weather, hour, parkBlock } from "./data";
 import { burst } from "./effects";
 import {
@@ -37,7 +38,7 @@ export function beep(f = 440, t = 0.1, m = false) {
     f * (m ? 0.99 : 0.3),
     audio.currentTime + t,
   );
-  g.gain.value = m ? 0.055 : 0.035;
+  g.gain.value = m ? 0.0008 * p.musicVol : 0.00045 * p.sfxVol;
   g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + t);
   o.connect(g).connect(audio.destination);
   o.start();
@@ -59,6 +60,7 @@ export function toast(s: string) {
 }
 export function menu(s = "") {
   panel = s;
+  aimStick.x = aimStick.y = 0;
   input.fire = false;
   input.x = input.y = 0;
   input.keys.clear();
@@ -69,6 +71,7 @@ export const mobs: {
   x: number;
   y: number;
   hp: number;
+  boss?: boolean;
   cop: boolean;
   fast: boolean;
   cool: number;
@@ -192,6 +195,7 @@ function target(i: number) {
 function clear() {
   shots.length = mobs.length = 0;
   progress = 0;
+  obstacles.length = 0;
   p.active = false;
   p.ally = 100;
 }
@@ -214,6 +218,7 @@ export function next() {
   };
 }
 export function start(j: number, z: number, quick = false) {
+  p.race = -1;
   p.clean = true;
   speed = 0;
   slip = 0;
@@ -249,9 +254,31 @@ export function start(j: number, z: number, quick = false) {
   scene = j === p.story && j < 20 && (!quick || j === 5);
   menu(scene ? "Сюжет" : "");
 }
+export function enterRace(i: number, z: number) {
+  start(9, z);
+  p.race = i;
+  p.step = 0;
+  p.target = grid(0);
+  p.raceTime = p.slide = 0;
+  drift = 0;
+  menu();
+}
+export const obstacles: { x: number; y: number; hp: number; road: boolean }[] =
+  [];
+export let heli = { x: 0, y: 0 },
+  siren = 0;
+export const aimStick = { x: 0, y: 0 };
+export function reload() {
+  if (mag < 12 && delay <= 0) {
+    mag = 12;
+    delay = 1.2 - p.skills[5] * 0.2;
+    beep(515);
+  }
+}
 function finish() {
-  const bonus = p.clean ? Math.round(reward() * 0.2) : 0;
-  const cash = reward() + bonus,
+  const prize = p.race >= 0 ? payout(p.race, p.zone) : reward();
+  const bonus = p.clean ? Math.round(prize * 0.2) : 0;
+  const cash = prize + bonus,
     z = p.zone;
   const xp = 65 + z * 10;
   result = { job: p.job, cash, xp, bonus, up: (p.xp % 100) + xp >= 100 };
@@ -265,7 +292,7 @@ function finish() {
   );
   p.respect[z] = Math.min(100, p.respect[z] + (p.side === gangs[z] ? 12 : 6));
   if (!p.done.includes(p.job)) p.done.push(p.job);
-  if (p.job === p.story) {
+  if (p.race < 0 && p.job === p.story) {
     p.story++;
     if (p.story === 20 && !p.cars.includes(24)) {
       p.cars.push(24);
@@ -273,6 +300,7 @@ function finish() {
     }
   }
   clear();
+  p.race = -1;
   p.job = -1;
   until = 0;
   speed = 0;
@@ -285,6 +313,7 @@ function finish() {
 }
 function fail() {
   clear();
+  p.race = -1;
   p.job = -1;
   toast("Контракт сорван • выберите новый");
   save();
@@ -352,7 +381,7 @@ function hurt(n: number) {
       heat: 0,
       money: Math.floor(p.money * 0.95),
     });
-    toast("Клиника • потеряно 5%");
+    toast("Задержание • штраф 5%");
     save();
   }
 }
@@ -370,12 +399,25 @@ function shoot(a: Point, b: Point, enemy = false) {
     dx: Math.cos(angle) * (enemy ? 240 : 720),
     dy: Math.sin(angle) * (enemy ? 240 : 720),
     life: enemy ? 1.3 : 0.65,
-    dmg: enemy ? 9 : 24 + p.gun * 2 + p.skills[0] * 7,
+    dmg: enemy ? 9 : 24 + p.gun * 2 + p.skills[0] * 7 + p.mods[p.gun] * 8,
     enemy,
   });
 }
 function mission(dt: number) {
   if (p.job < 0) return;
+  if (p.race >= 0) {
+    const was = p.step,
+      finished = raceTick(dt, drift);
+    drift = 0;
+    if (finished === true) return finish();
+    if (finished === false) {
+      fail();
+      toast("Заезд проигран • повтор в меню гонок");
+      return;
+    }
+    if (was !== p.step) beep(920);
+    return;
+  }
   const k = kind(),
     d = dist(p, p.target),
     near = d < (p.job === 0 && p.step ? 78 : 51),
@@ -482,6 +524,16 @@ function mission(dt: number) {
           else spawn();
         }
       } else for (let i = 0; i < 3 + p.zone + (k === 8 ? 3 : 0); i++) spawn();
+      if (p.job !== 2) {
+        for (const offset of [-70, 70])
+          obstacles.push({ x: t.x + offset, y: t.y + 36, hp: 85, road: false });
+        const chief = mobs.find((m) => !m.cop);
+        if (chief && (p.job === 18 || p.job === 19 || p.zone >= 6)) {
+          chief.boss = true;
+          chief.fast = false;
+          chief.hp *= 4;
+        }
+      }
       if (k === 11) p.heat = 3;
     }
     if (!p.active) return;
@@ -619,15 +671,43 @@ export function tick(dt: number) {
           (p.drive ? 0 : 0.08) +
           (speed > 240 ? 0.08 : 0)),
     0,
-    5,
+    6,
   );
+  siren -= dt;
+  if (p.heat > 3 && siren <= 0) {
+    siren = 5;
+    const x = Math.round(p.x / 480) * 480,
+      y = Math.round(p.y / 480) * 480;
+    if (free(x, y)) {
+      obstacles.push({ x, y, hp: 125, road: true });
+      if (obstacles.length > 6) obstacles.shift();
+    }
+  }
+  if (p.heat > 4) {
+    const a = p.clock * 1.2;
+    heli = { x: p.x + Math.sin(a) * 164, y: p.y + Math.cos(a) * 164 };
+    if (Math.floor(p.clock * 1.1) !== Math.floor((p.clock - dt) * 1.1))
+      shoot(heli, p, true);
+  }
+  for (const o of [...obstacles]) {
+    if (o.hp <= 0 || (o.road && !p.heat)) {
+      obstacles.splice(obstacles.indexOf(o), 1);
+      continue;
+    }
+    if (dist(o, p) < 34 && drive && speed > 115) {
+      o.hp = 0;
+      burst(o, "#ffb942", 21);
+      speed *= 0.48;
+      hurt(9);
+    }
+  }
   if (
     p.heat > 0.1 &&
     spawnTimer < 0 &&
     mobs.filter((m) => m.cop).length < Math.ceil(p.heat)
   ) {
     spawn(true);
-    spawnTimer = 2;
+    spawnTimer = 2.4 - p.heat * 0.27;
   }
   if (
     (input.fire || input.keys.has("Space")) &&
@@ -640,11 +720,17 @@ export function tick(dt: number) {
       delay = 0.28;
       beep(130);
     } else if (p.ammo) {
+      const manual = Math.hypot(aimStick.x, aimStick.y) > 12;
+      const angle = manual ? Math.atan2(aimStick.y, aimStick.x) : p.a;
+      const lock =
+        m &&
+        p.aim > 0 &&
+        dist(m, p) < 135 + p.aim * 2.15 + p.skills[4] * 40 &&
+        (!manual ||
+          Math.cos(angle - Math.atan2(m.y - p.y, m.x - p.x)) > 1 - p.aim / 420);
       shoot(
         p,
-        m && dist(m, p) < 310 + p.skills[4] * 40
-          ? m
-          : { x: p.x + Math.cos(p.a), y: p.y + Math.sin(p.a) },
+        lock ? m : { x: p.x + Math.cos(angle), y: p.y + Math.sin(angle) },
       );
       p.ammo--;
       beep(190, 0.08);
@@ -671,7 +757,7 @@ export function tick(dt: number) {
     }
     const aim = kind() === 6 && !m.cop ? p.target : p,
       r = dist(m, aim) || 1;
-    const v = dt * (m.fast ? 122 : 82);
+    const v = dt * (m.fast ? 122 : 82) * (m.cop ? 1 + p.heat * 0.16 : 1);
     if (r > (m.fast ? 24 : 115)) {
       const ox = m.x,
         oy = m.y;
@@ -684,20 +770,25 @@ export function tick(dt: number) {
     }
     if (d < 36) {
       if (drive && speed > 120) {
-        m.hp = 0;
+        m.hp = m.boss ? m.hp - 18 : 0;
         p.heat += 0.45;
       } else hurt(8);
     }
     if ((m.cool -= dt) < 0 && d < 300 && !m.fast) {
       shoot(m, p, true);
-      m.cool = 1.35;
+      m.cool = m.boss ? 0.52 : m.cop ? 1.5 - p.heat * 0.14 : 1.35;
     }
   }
   for (const b of [...shots]) {
     b.x += b.dx * dt;
     b.y += b.dy * dt;
     b.life -= dt;
-    if (b.enemy) {
+    const obstacle = obstacles.find((o) => dist(o, b) < 24);
+    if (obstacle) {
+      obstacle.hp -= b.dmg;
+      burst(b, "#ffc450", 6);
+      b.life = 0;
+    } else if (b.enemy) {
       if (dist(b, p) < (drive ? 26 : 16)) {
         hurt(10);
         b.life = 0;

@@ -114,7 +114,7 @@ const assert = require("node:assert");
     await p.getByText("Экспорт").click();
     let file = await (await download).path();
     await p.evaluate(() => localStorage.clear());
-    await p.locator("input").setInputFiles(file);
+    await p.locator("input[type=file]").setInputFiles(file);
     await p.waitForTimeout(650);
     assert.equal((await read()).money, before - 95);
     await p.evaluate(() => navigator.serviceWorker.ready.then(() => true));

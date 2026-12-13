@@ -37,3 +37,38 @@ try {
 }
 check(rejected, "invalid save");
 console.log("32 contracts, rewards, income and save schema passed");
+import { enterRace, free } from "./engine";
+import { cars, guns, zones, restore } from "./data";
+check(
+  cars.length === 60 && guns.length === 40 && zones.length === 12,
+  "catalogue",
+);
+const legacy: any = fresh();
+delete legacy.schema;
+delete legacy.upgrades;
+legacy.control = [2, 5, 20, 0, 15, 99];
+legacy.respect = legacy.control;
+legacy.money = 12345;
+const db = new Map([["city", JSON.stringify(legacy)]]);
+const migrated = restore({
+  getItem: (k: string) => db.get(k),
+  setItem: (k: string, v: string) => db.set(k, v),
+} as unknown as Storage);
+check(
+  migrated.money === 12345 &&
+    migrated.control.length === 12 &&
+    migrated.control[5] === 99 &&
+    db.get("city_v1_backup") === db.get("city"),
+  "migration",
+);
+for (let z = 0; z < 12; z++) {
+  Object.assign(p, fresh(), { xp: 4000 });
+  enterRace(1, z);
+  for (let i = 0; i < 5; i++) {
+    check(free(p.target.x, p.target.y), "route");
+    Object.assign(p, p.target);
+    tick(0.016);
+  }
+  check(p.medals === 1 && p.records[7 * z + 1] > 0, "race prize");
+}
+console.log("Migration, catalogues and 12 circuit routes passed");

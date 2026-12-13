@@ -1,3 +1,4 @@
+import { rivals } from "./racing";
 import { chassis, part, weather, hour, parkBlock } from "./data";
 import { particles } from "./effects";
 import { p, colors, clamp, district, dist, type Point } from "./data";
@@ -420,6 +421,28 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
               ],
       );
   }
+  if (p.race >= 0)
+    rivals().forEach((a, i) =>
+      vehicle(a.x, a.y, a.a, i ? "#f65087" : "#65efcd"),
+    );
+  for (const o of g.obstacles) {
+    R(o.x - 25, o.y - 19, 50, 42, "#0e1123");
+    R(o.x - 22, o.y - 17, 44, 32, o.road ? "#dddfee" : "#957754");
+    for (let i = 0; i < 5; i++)
+      R(o.x - 20 + i * 9, o.y - 16, 5, 30, o.road ? "#f34051" : "#5e3a32");
+  }
+  if (p.heat > 4) {
+    const { x, y } = g.heli;
+    glow(x, y, 128, "#ffecab7a");
+    dot(x, y, 22, "#1a2036");
+    dot(x, y, 14, "#5797c4");
+    c.save();
+    c.translate(x, y);
+    c.rotate(p.clock * 26);
+    R(-55, -3, 110, 6, "#111827ca");
+    R(-3, -55, 6, 110, "#111827ca");
+    c.restore();
+  }
   const t = p.target;
   if ([1, 7, 10, 3].includes(g.kind()) && !(g.kind() === 3 && p.step))
     vehicle(t.x, t.y, p.step * 1.57, "#ff638b");
@@ -435,6 +458,10 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
         Math.sin(performance.now() / 90) > 0 ? "#ff315b" : "#228fff",
       );
       continue;
+    }
+    if (m.boss) {
+      dot(m.x, m.y, 23, "#ffcf33");
+      glow(m.x, m.y, 80, "#ff345ea1");
     }
     glow(m.x, m.y, 38, m.cop ? "#3377ff99" : "#ff125488");
     man(m.x, m.y, m.cop ? "#379bff" : "#fa3576");
@@ -549,6 +576,10 @@ export function draw(canvas: HTMLCanvasElement, map: HTMLCanvasElement) {
     c.lineTo(t.x, t.y);
     c.stroke();
     dot(t.x, t.y, 31, "#ffcf34");
+  }
+  for (const o of g.mobs) {
+    if (o.cop) dot(o.x, o.y, 115, "#ff394f33");
+    dot(o.x, o.y, 20, o.cop ? "#599cff" : "#ff466e");
   }
   if (g.event) dot(g.event.x, g.event.y, 25, "#4ef5cc");
   c.translate(p.x, p.y);
